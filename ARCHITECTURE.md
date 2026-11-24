@@ -103,9 +103,7 @@ BBGU/
 ├── scripts/                   # Setup、Doctor 與打包（預留）
 ├── tests/                     # 程式行為測試
 ├── evals/                     # Agent 任務情境與評估
-├── references/                # 開發參考資料（預留）
-└── tasks/
-    └── todo.md                # 跨變更的工作順序與檢查點
+└── references/                # 開發參考資料（預留）
 ```
 
 ## 人工交接與資料位置
