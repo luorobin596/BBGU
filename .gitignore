@@ -1,4 +1,6 @@
-docs/
+docs/*
+!docs/installation.md
+!docs/usage.md
 
 # Local operational data and credentials
 operations.jsonl
@@ -7,3 +9,9 @@ operations.jsonl.*
 .env.*
 __pycache__/
 .DS_Store
+
+# Generated TypeScript and Playwright artifacts
+node_modules/
+dist/
+test-results/
+playwright-report/
