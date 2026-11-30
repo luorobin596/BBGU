@@ -1,11 +1,15 @@
 # 共用 Chrome 工作階段工作清單
 
-## 1. 實作與驗收
+## 1. 核心起點
 
-- [x] 1.1 建立 TypeScript 核心建置。乾淨安裝後可編譯 strict TS、執行 Playwright Test。 驗證：npm ci、npm run build、npm test。
-  規格依據：[共用架構](design.md)
-  前置工作：無。預估範圍：package.json、package-lock.json、tsconfig.json、src/cli/index.ts、playwright.config.ts、tests/build.spec.ts。
+- [x] 1.1 建立 TypeScript 核心建置。在乾淨環境依序執行 `npm ci`、`npm run build` 與 `npm test`，三個命令皆成功才算通過。
+  建置契約見[瀏覽器設計](design.md#decisions)。無前置工作。實作範圍為套件設定、TypeScript 與 Playwright 設定、CLI 入口及建置測試。
 
-- [ ] 1.2 啟動專用可見 Chrome。CLI 能開空白專用視窗；重複開啟同一 Profile 受阻，關閉後可再啟動。 驗證：離線 session 測試及手動啟閉空白 Chrome。
-  規格依據：[portal-browser](specs/portal-browser/spec.md)
-  前置工作：[portal-browser 1.1](tasks.md)。預估範圍：src/browser/session.ts、src/cli/index.ts、tests/session.spec.ts。
+- [ ] 1.2 由 CLI 啟動並管理專用 Chrome 工作階段。以離線 session 測試和空白 Chrome 人工走查驗證下列三項，兩種驗證均通過才勾選。
+  依賴 1.1。規格依據為[專用 Chrome 工作階段](specs/portal-browser/spec.md#requirement-專用-chrome-工作階段)。預估範圍為 `src/browser/session.ts`、`src/cli/index.ts`、`tests/session.spec.ts`。
+
+  - 首次啟動使用專案外的專用持久化 Profile。人工確認 Chrome 視窗可見、停在空白頁且可操作。
+  - 第一個工作階段開啟時，從第二個 CLI 程序啟動同一個 Profile。第二次啟動應回報 Profile 已被使用，第一個視窗仍可操作。
+  - 正常關閉第一個工作階段後，再次從 CLI 啟動。應以同一個 Profile 開啟新的可見空白視窗。
+
+  人工走查使用空白頁，記錄測試的作業系統、Chrome 版本與三項結果。人工登入、正式頁面定位與登錄預覽屬後續整合驗收。
