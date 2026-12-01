@@ -4,3 +4,4 @@
 
 - [資料表定義](schema.ts)
 - [案件紀錄讀寫與交易](store.ts)
+- [機構別名、班別設定與常用判定](institutions.ts)

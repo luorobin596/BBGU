@@ -24,4 +24,23 @@ export const schema = `
     result TEXT NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS events_by_case ON events(localId, id);
+  CREATE TABLE IF NOT EXISTS institutions (
+    code TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    aliases TEXT NOT NULL,
+    city TEXT NOT NULL,
+    district TEXT NOT NULL,
+    category TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS institution_shifts (
+    institutionCode TEXT NOT NULL REFERENCES institutions(code),
+    name TEXT NOT NULL,
+    aliases TEXT NOT NULL,
+    startTime TEXT NOT NULL,
+    endTime TEXT NOT NULL,
+    PRIMARY KEY (institutionCode, name)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS frequent_institutions (
+    institutionCode TEXT PRIMARY KEY
+  ) STRICT;
 `;

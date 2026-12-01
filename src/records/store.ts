@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { InstitutionRecords, type Institution, type InstitutionShift } from "./institutions.js";
 import { schema } from "./schema.js";
 
 export type Category = "register" | "change" | "cancel";
@@ -44,10 +45,12 @@ function defaultFile() {
 
 export class CaseStore {
   readonly #db: DatabaseSync;
+  readonly #institutions: InstitutionRecords;
 
-  constructor(file = defaultFile()) {
+  constructor(file = defaultFile(), private readonly now = () => new Date()) {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(file);
+    this.#institutions = new InstitutionRecords(this.#db);
     try {
       this.#db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
       this.transaction(() => this.#db.exec(schema));
@@ -58,6 +61,24 @@ export class CaseStore {
   }
 
   close() { this.#db.close(); }
+
+  saveInstitution(institution: Institution) { this.#institutions.saveInstitution(institution); }
+  findInstitutions(name?: string) { return this.#institutions.findInstitutions(name); }
+
+  saveInstitutionShift(code: string, shift: InstitutionShift) { this.#institutions.saveShift(code, shift); }
+  findInstitutionShifts(code: string, name?: string) { return this.#institutions.findShifts(code, name); }
+
+  // Only call with the two platform-verified latest successful Register submissions.
+  recordVerifiedLatestRegistrations(latest: string, previous: string) {
+    this.transaction(() => this.#institutions.recordVerifiedLatestRegistrations(latest, previous));
+  }
+
+  listFrequentInstitutionCodes() {
+    return this.transaction(() => {
+      this.#institutions.qualifyBySupportDays(this.now());
+      return this.#institutions.listFrequentCodes();
+    });
+  }
 
   private transaction<T>(operation: () => T, begin = "BEGIN IMMEDIATE"): T {
     this.#db.exec(begin);
@@ -91,7 +112,7 @@ export class CaseStore {
   prepare(category: Category, intervals: Interval[]): string {
     if (!intervals.length) throw Error("missing_intervals");
     const localId = randomUUID();
-    const at = new Date().toISOString();
+    const at = this.now().toISOString();
     return this.transaction(() => {
       this.#db.prepare("INSERT INTO cases(localId, category, state, createdAt) VALUES(?, ?, 'prepared', ?)")
         .run(localId, category, at);
@@ -108,7 +129,7 @@ export class CaseStore {
         throw Error("invalid_transition");
       if (row.state === state) return;
       this.#db.prepare("UPDATE cases SET state=? WHERE localId=?").run(state, localId);
-      this.recordEvent(localId, state, new Date().toISOString());
+      this.recordEvent(localId, state, this.now().toISOString());
     });
   }
 
@@ -133,7 +154,8 @@ export class CaseStore {
         throw Error("case_identity_conflict");
       if (existing?.state === "submitted" && state === "prepared") throw Error("stale_draft");
       const id = localId ?? (existing ? String(existing.localId) : randomUUID());
-      const at = new Date().toISOString();
+      const now = this.now();
+      const at = now.toISOString();
       if (localId) {
         const draft = this.#db.prepare("SELECT category, caseNumber FROM cases WHERE localId=?").get(localId);
         if (!draft || draft.category !== data.category || (draft.caseNumber && draft.caseNumber !== data.caseNumber))
@@ -146,6 +168,7 @@ export class CaseStore {
         .run(id, data.category, state, data.caseNumber, data.progress, data.submittedDate, at, at);
       this.replaceIntervals(id, state === "submitted" ? "actual" : "prefill", intervals);
       this.recordEvent(id, state, at);
+      if (state === "submitted" && data.category === "register") this.#institutions.qualifyBySupportDays(now);
       return id;
     });
   }

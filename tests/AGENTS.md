@@ -9,4 +9,5 @@
 - [案件查詢頁面與定位](query-browser.spec.ts)
 - [查詢、同步與案件狀態](query.spec.ts)
 - [SQLite 持久化與交易](records.spec.ts)
+- [機構別名、班別與常用規則](institutions.spec.ts)
 - [測試設定](../playwright.config.ts)
