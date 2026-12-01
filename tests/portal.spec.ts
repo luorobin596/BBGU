@@ -33,3 +33,16 @@ test("all intervals must be valid before filling", () => {
   expect(() => validateVisits([{ name: "虛構機構", times: [t, { ...t, endDate: "2027-02-30" }] }])).toThrow();
   expect(() => validateVisits([{ name: "虛構機構", times: [t, { ...t, startTime: "2200" }] }])).toThrow();
 });
+
+test("home service takes priority over public links while a resource is still loading", async ({ page }) => {
+  const steps: string[] = [];
+  await page.route("**/slow-image", () => {});
+  await page.route(portalHome, route => route.fulfill({ contentType: "text/html; charset=utf-8", body:
+    '<img src="/slow-image"><a href="#wrong">案件查詢</a><label><input type="checkbox">報備支援線上申請</label><a href="/menu">醫事人員</a>' }));
+  await page.route("**/menu", route => route.fulfill({ contentType: "text/html; charset=utf-8", body:
+    '<a href="#target">案件查詢</a>' }));
+  page.setDefaultTimeout(3000);
+  await openSection(page, "case-query", 3000, step => steps.push(step));
+  await expect(page).toHaveURL(/\/menu#target$/);
+  expect(steps).toContain("點選「醫事人員」");
+});

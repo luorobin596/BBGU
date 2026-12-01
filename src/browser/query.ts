@@ -1,0 +1,171 @@
+import { mkdir, mkdtemp } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import type { Page } from "playwright";
+import { checkPortal } from "./portal.js";
+import type { Query } from "../workflows/case-query.js";
+
+const categories = { register: "01", change: "02", cancel: "03" } as const;
+const statuses = ["審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"];
+const fields = {
+  caseNumber: "#main_form #SUP_ID", institutionCode: "#BAS_SEQ", institutionName: "#main_form #BAS_NAME",
+  practitionerId: "#DOC_SEQ", practitionerName: "#DOC_NAME",
+} as const;
+
+export interface ListQuery extends Query {
+  category: keyof typeof categories;
+  progress: string[];
+  institutionName?: string;
+  practitionerId?: string;
+  practitionerName?: string;
+  printCaseNumber?: string;
+}
+
+export function validateListQuery(q: ListQuery) {
+  if (!q || !Object.hasOwn(categories, q.category) || !Array.isArray(q.progress) || !q.progress.length ||
+      !q.progress.every(s => s === "未送審" || statuses.includes(s))) throw Error("invalid_query");
+  for (const key of [...Object.keys(fields), "printCaseNumber"] as (keyof typeof fields | "printCaseNumber")[]) {
+    if (q[key] !== undefined && (typeof q[key] !== "string" || !q[key]?.trim())) throw Error("invalid_query");
+  }
+  if (!q.caseNumber && !q.dates) throw Error("missing_query_key");
+  if (q.dates) {
+    const { from, to } = q.dates;
+    for (const day of [from, to]) {
+      const parsed = new Date(day);
+      if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(+parsed) ||
+          !parsed.toISOString().startsWith(day)) throw Error("invalid_dates");
+    }
+    if (from < "2023-08-02" || from > to || to > (Number(from.slice(0, 4)) + 2) + from.slice(4))
+      throw Error("portal_date_limit");
+  }
+}
+
+type ReportStep = (step: string) => void;
+
+async function selectDate(page: Page, day: string, end: boolean, report: ReportStep) {
+  const [year, month, date] = day.split("-").map(Number);
+  const calendars = page.getByRole("button", { name: "calendar" });
+  const label = end ? "支援迄日" : "支援起日";
+  report(label + "：開啟日曆");
+  if (end) await calendars.nth(1).click();
+  else await calendars.first().click();
+  report(label + "：切換月份標題");
+  await page.getByRole("columnheader", { name: /年.+月 Toggle Date and Time Screens/ }).click();
+  report(label + "：切換年份標題");
+  await page.getByRole("columnheader", { name: "年 Toggle Date and Time Screens" }).click();
+  report(label + "：選擇民國年");
+  await page.getByText(String(year - 1911), { exact: true }).click();
+  report(label + "：選擇月份");
+  await page.getByText(month + "月").click();
+  report(label + "：選擇日期");
+  await page.getByRole("cell", { name: String(date) }).first().click();
+}
+
+export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = join(homedir(), "Downloads"),
+  report: ReportStep = () => {}) {
+  validateListQuery(q);
+  const draft = q.progress.includes("未送審");
+  if (draft && q.progress.some(s => s !== "未送審")) throw Error("separate_status_searches");
+  checkPortal(page);
+  const success = page.getByText(/^查詢成功\s*[！!]\s*共\s*\d+\s*筆資料$/);
+  if (await success.isVisible()) throw Error("fresh_query_form_required");
+  report("點選查詢表單的「申請類別」");
+  await page.getByText("申請類別").click();
+  report("選取申請類別（SearchType）");
+  await page.locator("#SearchType").selectOption(categories[q.category]);
+  report("點選查詢表單的「申請進度」");
+  await page.locator("label").filter({ hasText: "申請進度" }).click();
+  if (draft) {
+    report("選取「未送審」");
+    await page.getByText("未送審").click();
+    await page.getByRole("radio", { name: "未送審" }).check();
+  } else {
+    const other = page.getByRole("radio", { name: "其他狀態" });
+    if (await other.isVisible()) {
+      report("選取「其他狀態」");
+      await other.check();
+    }
+    for (const [i, status] of statuses.entries()) {
+      report("設定進度「" + status + "」");
+      const box = page.locator("#SearchStatus2_0" + (i + 1));
+      if (q.progress.includes(status)) await box.check();
+      else if (await box.isChecked()) await box.uncheck();
+    }
+  }
+  for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
+    report("設定查詢欄位 " + fields[key]);
+    const field = page.locator(fields[key]).filter({ visible: true });
+    if (q[key] === undefined && !(await field.count())) continue;
+    if (q[key] !== undefined || await field.inputValue()) await field.fill(q[key] ?? "");
+  }
+  if (q.dates) {
+    report("點選「支援日期」");
+    await page.getByText("支援日期", { exact: true }).click();
+    await selectDate(page, q.dates.from, false, report);
+    await selectDate(page, q.dates.to, true, report);
+  }
+  // The portal's date pickers can match adjacent months. Verify the actual form values.
+  report("核對支援起訖欄位");
+  const dateInputs = page.locator("#main_form input:is([type=text], input:not([type])):visible:not(#SUP_ID, #BAS_SEQ, #BAS_NAME, #DOC_SEQ, #DOC_NAME)");
+  const dateValues: string[] = [];
+  for (const input of await dateInputs.all()) {
+    const value = await input.inputValue();
+    if (/^\d{2,3}\/\d{1,2}\/\d{1,2}$/.test(value)) {
+      if (!q.dates) await input.fill("");
+      else {
+        const [year, month, day] = value.split("/").map(Number);
+        dateValues.push([year + 1911, String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-"));
+      }
+    }
+  }
+  if (q.dates && (dateValues.length !== 2 || dateValues[0] !== q.dates.from || dateValues[1] !== q.dates.to))
+    throw Error("date_selection_mismatch");
+  checkPortal(page);
+  report("按下查詢「送出」");
+  await page.getByRole("button", { name: "送出" }).click();
+  report("等待查詢成功筆數");
+  await success.waitFor();
+  checkPortal(page);
+  const total = Number((await success.innerText()).match(/\d+/)?.[0]);
+  if (!total) return { cases: [], total, downloaded: false };
+  report("辨識查詢結果表頭與資料列");
+  const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號" }) });
+  const headers = (await table.getByRole("columnheader").allTextContents()).map(s => s.trim());
+  const columns = ["案件編號", "申請進度", "送審日期"].map(name => {
+    const index = headers.indexOf(name);
+    if (index < 0 || headers.lastIndexOf(name) !== index) throw Error("unknown_columns");
+    return index;
+  });
+  const rows = table.getByRole("row").filter({ has: page.getByRole("cell") });
+  await rows.first().waitFor();
+  const summaries = [];
+  for (const row of await rows.all()) {
+    const values = [];
+    for (const index of columns) {
+      const cell = row.getByRole("cell").nth(index);
+      report("讀取結果欄位「" + headers[index] + "」");
+      await cell.click();
+      values.push((await cell.innerText()).trim());
+    }
+    const [number, progress, date] = values;
+    if (!number || (q.caseNumber && number !== q.caseNumber) || !q.progress.includes(progress) ||
+        (progress !== "未送審" && !/^\d{7}$/.test(date))) throw Error("unexpected_result");
+    summaries.push({ number, row, progress, date });
+  }
+  let downloaded = false;
+  if (q.printCaseNumber) {
+    const targets = summaries.filter(r => r.number === q.printCaseNumber);
+    if (targets.length === 1) {
+      checkPortal(page);
+      report("下載指定案件的列印檔");
+      const [file] = await Promise.all([page.waitForEvent("download"),
+        targets[0].row.getByRole("link", { name: "列印", exact: true }).click()]);
+      await mkdir(downloadDir, { recursive: true });
+      const folder = await mkdtemp(join(downloadDir, "BBGU-"));
+      const name = basename(file.suggestedFilename()).replace(/[^\p{L}\p{N}_.-]/gu, "_");
+      await file.saveAs(join(folder, !name || /^\.+$/.test(name) ? "download" : name));
+      downloaded = true;
+    }
+  }
+  return { cases: summaries.map(({ number, progress, date }) => ({ caseNumber: number, progress, rocSubmittedDate: date || null })), total, downloaded };
+}

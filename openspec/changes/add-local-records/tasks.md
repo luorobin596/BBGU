@@ -2,9 +2,11 @@
 
 ## 1. 實作與驗收
 
-- [ ] 1.1 持久化送審歷程。記錄預填、送審、待確認與實際時段；關閉重開可讀，重匯同案不重計。 驗證：暫存 SQLite 測試交易失敗、重試與重開。
+- [x] 1.1 持久化送審歷程。記錄預填、送審、待確認與實際時段；關閉重開可讀，重匯同案不重計。 驗證：暫存 SQLite 測試交易失敗、重試與重開。
   規格依據：[local-records](specs/local-records/spec.md)
   前置工作：[portal-browser 1.1](../add-portal-browser/tasks.md)。預估範圍：src/records/store.ts、src/records/schema.ts、tests/records.spec.ts。
+
+  2026-12-01 以虛構資料驗證 SQLite 重開、預填與最終時段分存、狀態歷程、外部案件重匯、交易中途失敗回復與重試。
 
 - [ ] 1.2 機構別名、班別與常用規則。支援別名與明示更新；60 天五個不同日期或連續兩筆即持續保留；外部案件依送件順序計算。 驗證：固定時鐘測跨日邊界、同日多班、亂序匯入及單次改班。
   規格依據：[local-records](specs/local-records/spec.md)

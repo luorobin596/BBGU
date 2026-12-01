@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
@@ -29,4 +30,29 @@ test("compiled CLI rejects unavailable workflow commands", () => {
   expect(result.status).toBe(2);
   expect(result.stdout).toBe("");
   expect(result.stderr).toContain("Usage:");
+});
+
+test("case-query distinguishes a missing input from browser startup errors", ({}, info) => {
+  const result = spawnSync(process.execPath, [entrypoint, "case-query", "--input", info.outputPath("private-case.json")], { env, encoding: "utf8" });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("找不到 --input");
+  expect(result.stderr).not.toContain("private-case");
+});
+
+test("a valid query file passes input validation before the debug guard", async ({}, info) => {
+  const example = info.outputPath("query.json");
+  await writeFile(example, JSON.stringify({ category: "register", progress: ["已核准"], caseNumber: "DEMO" }));
+  const result = spawnSync(process.execPath, [entrypoint, "case-query", "--input", example], { env: { ...env, PWDEBUG: "1" }, encoding: "utf8" });
+  expect(result.stderr).toContain("已啟用 DEBUG 或 PWDEBUG");
+});
+
+test("local query summary preserves row order and masks full case numbers", async () => {
+  const { querySummaryLines } = await import("../src/cli/query-summary");
+  expect(querySummaryLines([
+    { caseNumber: "TEST-1234", progress: "已核准", rocSubmittedDate: "1151104" },
+    { caseNumber: "123", progress: "未送審", rocSubmittedDate: null },
+  ])).toEqual([
+    "第 1 列｜案號 ••••1234｜申請進度 已核准｜送審日期（民國） 1151104",
+    "第 2 列｜案號 ••••｜申請進度 未送審｜送審日期（民國） 空白",
+  ]);
 });
