@@ -7,8 +7,8 @@ test("one preview includes multiple locations and their separate intervals", asy
   await page.route(portalHome, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `
     <button>單筆申請</button><select id="srv_city"><option value="01">臺北市</option></select>
     <select id="srv_city_zip3code"><option value="100">中正區</option></select>
-    <select id="filter"><option value="1">醫事</option><option value="2">非醫事</option></select>
-    <span id="clinic-label"></span><div aria-labelledby="clinic-label"><b>搜尋機構</b></div><input type="search"><div role="treeitem"></div>
+    <div><select id="filter"><option value="1">醫事</option><option value="2">非醫事</option></select>
+    <span id="clinic-label"></span><div class="select2-container" aria-labelledby="clinic-label"><b>搜尋機構</b></div></div><div class="select2-dropdown" hidden><input type="search"><div role="treeitem"></div></div>
     <button id="add">新增</button><button>確定</button><table id="locations"></table>
     <section hidden><label><input type="radio">持續</label>
     <div><input id="EVENT_START_AD_TW"><button>calendar</button></div><div><input id="endDate"><button>calendar</button></div><div id="picker"></div>
@@ -18,6 +18,9 @@ test("one preview includes multiple locations and their separate intervals", asy
     <button id="preview">請預覽確認內容無誤於下一步驟進行送審</button>
     <script>
     const search=document.querySelector('input[type=search]'), result=document.querySelector('[role=treeitem]');
+    const panel=document.querySelector('.select2-dropdown');
+    document.querySelector('b').onclick=()=>panel.hidden=false;
+    result.onclick=()=>panel.hidden=true;
     const names={A:'甲機構',B:'乙機構'};
     search.oninput=()=>result.textContent=names[search.value]+'('+search.value+')';
     let active, dates=[], history=[];
@@ -48,7 +51,7 @@ test("one preview includes multiple locations and their separate intervals", asy
     }
     time.onclick=()=>{const range=dates[0]+' 17:30 '+dates[1]+' 21:30';
       times.insertRow().insertCell().textContent=range; history.push(active.cells[0].textContent+' '+range);};
-    save.onclick=()=>{active.replaceChildren(); active.insertCell().textContent="已儲存"; document.querySelector('section').hidden=true;};
+    save.onclick=()=>{active.replaceChildren(); active.insertCell().innerHTML='<div aria-labelledby="clinic-label"><b>已儲存</b></div><input type="search"><div role="treeitem">乙機構(B)</div>'; document.querySelector('section').hidden=true;};
     preview.onclick=()=>{document.body.innerHTML='<pre></pre><button>送審</button>';
       document.querySelector('pre').textContent=history.join(' | ');};
     </script>` }));
@@ -64,6 +67,16 @@ test("one preview includes multiple locations and their separate intervals", asy
   expect(steps).toContain("輸入支援開始日期（機構 1/2，時段 2/2）");
   expect(steps.at(-1)).toBe("確認已到達人工預覽");
   await expect(page.locator("pre")).toHaveText("甲機構 116/12/3 17:30 116/12/3 21:30 | 甲機構 116/12/5 17:30 116/12/5 21:30 | 乙機構 116/12/3 17:30 116/12/3 21:30");
+  await page.reload();
+  await page.locator(".select2-dropdown").evaluate(panel => {
+    panel.insertAdjacentHTML("beforeend", '<div role="treeitem">甲機構(C)</div>');
+    panel.querySelector("input")!.addEventListener("input", () => {
+      panel.querySelector('[role="treeitem"]')!.textContent = "甲機構(A)";
+    });
+  });
+  await expect(prepareRegister(page, [{ name: "甲機構", times: [time("03")] }]))
+    .rejects.toThrow("ambiguous_clinic_codes");
+  await expect(page.locator("#locations tr")).toHaveCount(0);
   await page.reload();
   await page.locator("#PRD_EDATE_HM").evaluate(el => el.addEventListener("change", () => {
     document.querySelector<HTMLInputElement>("#endDate")!.value = "116/12/13";

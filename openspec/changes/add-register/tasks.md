@@ -23,6 +23,8 @@
 
   2026-12-01 本人完成本機正式站驗收。人工登入後，CLI 完成單筆登錄填表、時段核對與儲存，自動進入送審前預覽並回報 `ready_for_review`。
 
+  同筆申請加入第二家機構時，搜尋結果出現同名但代碼不同的候選。本人確認在第二筆輸入補上完整 `code` 後，流程成功選取目標機構。
+
 - [ ] 1.4 CLI 串接 Register。以 `npm run test:integration` 驗證必填欄位、分組及預查，確認跨機構同筆、獨立兩筆及 `ready_for_review` 後人工可編輯。另驗「間斷」、「選擇」、無實際起訖的重複規則及無效時間均在網站填表前停止，附件請求不讀檔或上傳。
   規格依據：[register](specs/register/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[local-records 1.2](../add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。

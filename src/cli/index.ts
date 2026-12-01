@@ -94,7 +94,8 @@ async function main() {
       console.log(await prepareRegister(page, visits, next => { step = next; }));
     }
   } catch (error) {
-    const reason = error instanceof Error && ["date_selection_mismatch", "time_selection_mismatch"].includes(error.message)
+    const reason = error instanceof Error && error.message === "ambiguous_clinic_codes"
+      ? "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼" : error instanceof Error && ["date_selection_mismatch", "time_selection_mismatch"].includes(error.message)
       ? "無法確認表單起訖與 --input 檔案一致" : error instanceof Error && error.name === "TimeoutError" ? "等待頁面或控制項逾時" :
       error instanceof Error && error.message.includes("strict mode violation") ? "符合的控制項不唯一" :
       error instanceof Error && error.message === "unexpected_origin" ? "網頁已離開預期的正式站" : "頁面操作未完成";

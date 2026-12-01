@@ -116,17 +116,38 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     report(`篩選被支援機構（${index + 1}/${visits.length}）`);
     checkPortal(page);
     await filterClinic(page, visit);
-    report("搜尋並核對被支援機構");
-    const clinicDropdown = page.getByLabel("", { exact: true }).locator("b");
-    await expect(clinicDropdown).toHaveCount(1);
+    const location = `（機構 ${index + 1}/${visits.length}）`;
+    report("開啟機構搜尋選單" + location);
+    const arrows = page.getByLabel("", { exact: true }).locator("b").filter({ visible: true });
+    let clinicDropdown = arrows;
+    if (await arrows.count() > 1) {
+      // Prefer the input area shared with the institution type filter over saved rows.
+      const area = page.locator("#filter").locator("xpath=ancestor::*[.//*[@aria-labelledby or @aria-label]//b][1]");
+      clinicDropdown = arrows.and(area.locator("b"));
+    }
+    const select2 = await clinicDropdown.locator("xpath=ancestor::*[contains(concat(' ',normalize-space(@class),' '),' select2-container ')]").count() > 0;
     await clinicDropdown.click();
-    const search = page.locator('input[type="search"]:visible');
-    await expect(search).toBeVisible();
+
+    report("輸入機構名稱或代碼" + location);
+    const openPanel = page.locator(".select2-dropdown:visible");
+    const allSearch = page.locator('input[type="search"]:visible');
+    if (select2) await openPanel.waitFor();
+    else await allSearch.first().waitFor();
+    const scoped = select2 || await openPanel.count() > 0;
+    const search = scoped ? openPanel.locator('input[type="search"]:visible') : allSearch;
     await search.fill(visit.code || visit.name);
-    const selected = visit.code ? visit.name + "(" + visit.code + ")" :
-      (await page.getByRole("treeitem", { name: new RegExp("^" + escapePattern(visit.name) + "\\([^()]+\\)$") }).innerText()).trim();
-    const clinic = page.getByRole("treeitem", { name: selected, exact: true });
-    await expect(clinic).toBeVisible();
+
+    report("核對並選取唯一機構候選" + location);
+    const options = scoped ? openPanel : page;
+    const name = visit.code ? visit.name + "(" + visit.code + ")" :
+      new RegExp("^" + escapePattern(visit.name) + "\\([^()]+\\)$");
+    const clinic = options.getByRole("treeitem", { name, exact: true });
+    if (!visit.code) {
+      await clinic.first().waitFor();
+      const labels = new Set((await clinic.allInnerTexts()).map(text => text.trim()));
+      if (labels.size > 1) throw Error("ambiguous_clinic_codes");
+    }
+    const selected = (await clinic.innerText()).trim();
     await clinic.click();
     const timeLinks = page.getByRole("link", { name: "時間輸入" });
     const existingLinks = await timeLinks.count();
