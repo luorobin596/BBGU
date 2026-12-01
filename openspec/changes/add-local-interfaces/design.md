@@ -12,13 +12,18 @@ CLI 與本機 stdio MCP 使用同一業務契約，檢查 Schema、權限與允�
 
 - 單一 Node.js、strict TypeScript 專案搭配 Playwright Library／Test、MCP SDK。CLI 和 stdio MCP 都呼叫 src/workflows；平台各自提供 manifest，避免各端各寫一套頁面邏輯。Skill 負責意圖、參數、分組、錯誤解讀；固定業務驗證在程式層。
 - mcp 與 cli 是薄介面。驗證工具輸入 Schema 與網站回應；stdio stdout 限協定資料，錯誤按步驟與代碼遮蔽。Google 日曆由使用者授權的 Agent 讀取，私人原始資料不傳給網站工作流程。
+- 先以 macOS 的 Unix domain socket 試作獨立診斷服務。桌面 stdio 程序只轉送協定資料，服務端持有虛構 SQLite 並驗證工具參數。服務的操作員入口確認特定待辦更新，核准一次後即失效。服務不可用時轉接程序回報固定診斷碼。
+- 在現有 OS 帳號下由本人啟動服務，以獨立的服務程序及 Codex 應用層沙箱保護服務程式、資料庫及人工核准入口。一般工具可到達受控介面時，僅能使用同一套具名操作與本人核准規則。命令沙箱的結果須在目標桌面工作階段重驗。
 
 ## Risks / Trade-offs
 
-- 同帳號的終端、檔案與瀏覽器工具可能直接存取資料或專用 Chrome。以實際宿主權限驗證並記錄各配置的結果，只有通過者可啟用 Agent 正式站流程。
+- 同帳號的終端與檔案工具可能直接存取資料庫或專用 Chrome Profile。驗收依實際配置確認 SQLite 寫入限制與 Profile 檔案的讀取限制。Browser Use 與 Computer Use 開關和視窗控制由宿主及使用者管理，超出 BBGU 的驗收範圍。
+- macOS 與 Windows 的桌面 Codex 本機模式，以及 macOS 的 ChatGPT Work 本機模式適用 SQLite 唯讀例外。一般工具可能看到完整案件編號等 MCP 回應未提供的欄位。MCP 仍依各工具契約限制回應欄位。
 
 ## 操作細節與驗收依據
 
 CLI 與 stdio MCP 共用業務 Workflow。暴露四類高階業務操作及命名明確的機構／班別設定工具。驗證輸入 Schema、操作權限、時段格式與可接受狀態。禁止任意 SQL 寫入、DOM 讀取、JavaScript、任意點擊及最終送審工具。
 人工交接回傳 ready_for_review 與不含敏感資訊的執行識別；本機程序持有瀏覽器到本人結束或交接中斷。避免 MCP 呼叫返回時提早關窗。stdout 僅作協議傳輸；錯誤及診斷只輸出允許欄位。上游錯誤不得直接透傳。
-驗收：CLI 與 MCP 對同一輸入得到相同案件狀態；非法參數不操作網站；測試敏感字串在成功、逾時、例外及日誌均無外洩；具名查詢只回傳允許欄位，具名寫入只更新已核對目標。實測 Agent 的其他工具無法直接讀寫 SQLite、存取 Chrome Profile 或控制專用 Chrome。
+驗收時比對 CLI 與 MCP 的案件狀態，確認非法參數不操作網站，並檢查成功、逾時、例外與日誌是否洩漏測試標記。具名查詢僅回傳允許欄位，具名更新需本人明示確認且限已核對目標。一般工具須無法直接寫入 SQLite 或讀取專用 Chrome Profile 的測試檔。
+
+先保留 macOS Codex 本機模式預設權限與命令層 `deny` 的實測作為基準。在載入診斷 Plugin 的同一工作階段，核對一般工具與 MCP 所指向的是同一份虛構資料庫，測試檔案與終端的一般工具能否讀寫 SQLite、讀取專用 Chrome Profile 測試檔，再測 BBGU 具名工具能否在本人核准後寫入並讀回。macOS ChatGPT Work 本機模式於交付前依相同唯讀條件獨立重跑。Windows 桌面 Codex 本機模式在專案完成後依相同條件另測。

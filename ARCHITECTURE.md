@@ -21,7 +21,8 @@ flowchart TB
     end
 
     subgraph Machine["使用者電腦 · macOS／Windows"]
-        MCP["本機 MCP Server · stdio<br/>輸入驗證、允許欄位"]
+        MCP["桌面 MCP stdio 轉接"]
+        Service["獨立 BBGU 服務<br/>具名工具與人工核准"]
         CLI["本機 CLI"]
         Workflow["共用 Workflow<br/>業務規則、查重、人工停點、結果核對"]
         Browser["Playwright<br/>工作階段、定位、頁面驗證"]
@@ -34,7 +35,7 @@ flowchart TB
             Profile[("專用 Chrome Profile")]
         end
 
-        MCP --> Workflow
+        MCP -->|"受控本機通道"| Service --> Workflow
         CLI --> Workflow
         Workflow --> Browser --> Chrome
         Workflow --> Records
@@ -61,6 +62,8 @@ flowchart TB
     User -->|"登入、預覽審核、親自送件"| Chrome
     Skills -->|"具名業務工具"| MCP
     MCP -->|"必要欄位與流程狀態"| Hosts
+    User -->|"獨立核准入口"| Service
+    SQLite -->|"指定桌面本機模式唯讀"| OpenAI
     Chrome <-->|"網站互動"| Portal
     GoogleBundle -.->|"安裝"| Antigravity
     OpenAIBundle -.->|"安裝"| OpenAI
@@ -68,7 +71,7 @@ flowchart TB
     Tests -.->|"工具契約、輸出與宿主隔離"| MCP
 ```
 
-Agent 客戶端與本機執行區之間以 MCP 工具契約為資料邊界。只有通過宿主隔離驗收的配置可以啟用 Agent 的正式站流程。完整案件紀錄與專用 Profile 留在本機執行區。瀏覽器只由本機工作流程驅動，使用者在同一 Chrome 視窗接手。
+MCP 工具契約限制回傳欄位，Agent 只能在本人明示確認後，以具名 MCP 工具更新 SQLite。唯讀例外適用於 macOS 與 Windows 的桌面 Codex 本機模式，以及 macOS 的 ChatGPT Work 本機模式。只有通過資料庫與 Profile 檔案隔離驗收的配置可以啟用 Agent 的正式站流程。BBGU 的瀏覽器自動化由本機工作流程執行，使用者在同一 Chrome 視窗接手。
 
 ## Repository 目錄樹
 
