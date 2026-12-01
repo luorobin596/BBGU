@@ -1,4 +1,5 @@
 docs/*
+!docs/AGENTS.md
 !docs/installation.md
 !docs/usage.md
 
@@ -15,4 +16,5 @@ node_modules/
 dist/
 test-results/
 playwright-report/
-examples/
+examples/*
+!examples/AGENTS.md
