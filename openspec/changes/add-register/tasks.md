@@ -16,10 +16,12 @@
   規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)
   前置工作：[case-query 1.1](../add-case-query/tasks.md)。預估範圍：src/workflows/check-shifts.ts、tests/check-shifts.spec.ts。
 
-- [ ] 1.3 依審查稿準備「持續」單筆到預覽。以替身驗證機構核對、逐筆新增、列表不符、未知頁與逾時，再由本人以需要辦理的案件核對實際頁面至預覽。
+- [x] 1.3 依審查稿準備「持續」單筆到預覽。以替身驗證機構核對、逐筆新增、列表不符、未知頁與逾時，再由本人以需要辦理的案件核對實際頁面至預覽。
   規格依據：[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](specs/register/spec.md)
-  情境驗收包括機構代碼與非醫事類別、無唯一結果時停止、週一與週三兩筆起訖逐筆核對且不涵蓋週二、儲存後核對管理列表、同一申請加入第二家機構、附件留白到達預覽，以及區分預覽前提示與正式「送審」。
+  情境驗收包括機構代碼與非醫事類別、無唯一結果時停止、週一與週三兩筆起訖逐筆核對且不涵蓋週二、儲存確認後直接繼續、同一申請加入第二家機構、附件留白到達預覽，以及區分預覽前提示與正式「送審」。
   前置工作：[portal-browser 1.2](../add-portal-browser/tasks.md)、[register 1.1](tasks.md)。預估範圍：src/browser/register.ts、tests/register-browser.spec.ts。
+
+  2026-12-01 本人完成本機正式站驗收。人工登入後，CLI 完成單筆登錄填表、時段核對與儲存，自動進入送審前預覽並回報 `ready_for_review`。
 
 - [ ] 1.4 CLI 串接 Register。以 `npm run test:integration` 驗證必填欄位、分組及預查，確認跨機構同筆、獨立兩筆及 `ready_for_review` 後人工可編輯。另驗「間斷」、「選擇」、無實際起訖的重複規則及無效時間均在網站填表前停止，附件請求不讀檔或上傳。
   規格依據：[register](specs/register/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
