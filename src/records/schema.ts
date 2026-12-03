@@ -24,6 +24,11 @@ export const schema = `
     result TEXT NOT NULL
   ) STRICT;
   CREATE INDEX IF NOT EXISTS events_by_case ON events(localId, id);
+  CREATE TABLE IF NOT EXISTS registration_links (
+    localId TEXT PRIMARY KEY REFERENCES cases(localId),
+    canonicalId TEXT NOT NULL UNIQUE REFERENCES cases(localId),
+    CHECK(localId <> canonicalId)
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS institutions (
     code TEXT PRIMARY KEY,
     name TEXT NOT NULL,

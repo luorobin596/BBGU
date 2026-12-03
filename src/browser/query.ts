@@ -56,9 +56,11 @@ async function selectDate(page: Page, day: string, end: boolean, report: ReportS
   report(label + "：選擇民國年");
   await page.getByText(String(year - 1911), { exact: true }).click();
   report(label + "：選擇月份");
-  await page.getByText(month + "月").click();
+  await page.getByText(month + "月", { exact: true }).filter({ visible: true }).click();
   report(label + "：選擇日期");
-  await page.getByRole("cell", { name: String(date) }).first().click();
+  await page.getByRole("cell", { name: String(date), exact: true })
+    .and(page.locator(":not(.old):not(.new):not(.disabled):not([aria-disabled=true])"))
+    .filter({ visible: true }).click();
 }
 
 export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = join(homedir(), "Downloads"),

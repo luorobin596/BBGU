@@ -12,6 +12,8 @@
 
   2026-12-01 本人完成單頁實站驗收。人工登入後自動進入案件查詢，本頁讀取 2 筆，與平台總筆數一致。終端機依序顯示兩列的遮蔽案號、申請進度及民國送審日期。依本人決定，暫緩「瀏覽」明細及實站分頁的錄製、實作與驗收。待恢復明細工作後，再串接實際時段同步。
 
+  本人同意登錄收尾先沿用單頁查詢。離線驗證本頁筆數與平台總筆數不符、同案重複列或缺少可核實時段時，相關班次保留待確認。本任務的明細、實站分頁與實際時段同步待續。
+
 - [ ] 1.2 提供案件查詢入口。兩入口共用查案且可強制更新；每案只向 Agent 回傳本機案件識別碼、進度與送審日期。 驗證：測快取與平台來源、欄位白名單及錯誤摘要。
   規格依據：[case-query](specs/case-query/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[case-query 1.1](tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/mcp/tools/query.ts、src/cli/index.ts、skills/case-query/SKILL.md、tests/query-output.spec.ts。

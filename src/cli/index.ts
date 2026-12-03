@@ -3,11 +3,13 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { openSession, ProfileInUseError } from "../browser/session.js";
 import { openSection, sections, type Section } from "../browser/portal.js";
-import { prepareRegister, validateVisits, type Visit } from "../browser/register.js";
+import { checkRegistrationWithProfileInUse, runRegisterCommand } from "./register.js";
+import { CaseStore } from "../records/store.js";
+import { parseRegistration } from "../workflows/register.js";
 
 import { inspectQueryPage, validateListQuery, type ListQuery } from "../browser/query.js";
 
-const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu case-query --input <query.json>";
+const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu case-query --input <query.json>";
 async function readInput(path: string) {
   let text: string;
   try {
@@ -32,12 +34,20 @@ const diagnostics = new Map(Object.entries({
   portal_date_limit: "支援日期須自 2023-08-02 起，起日須早於或等於迄日，區間最多兩年。",
   debug_enabled: "已啟用 DEBUG 或 PWDEBUG，請關閉這些除錯設定後再執行。",
   invalid_visits: "登錄檔內的機構或支援時段格式錯誤。",
+  invalid_interval: "請提供有效且結束晚於開始的完整起訖。",
+  unsupported_register_mode: "本版只支援「持續」。請提供已確認的逐筆連續起訖。",
+  unsupported_attachment: "本版登錄的附件欄位留白。請移除附件要求。",
+  unknown_shift: "找不到唯一的本機班別設定。請核對機構與班別，或明確提供完整起訖。",
+  shift_time_conflict: "指定起訖與本機班別不同。請確認本次時段後填寫完整起訖。",
+  ambiguous_clinic_codes: "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼。",
+  unknown_registration: "找不到指定的本機登錄紀錄。",
 }));
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: "boolean", short: "h" }, input: { type: "string" } },
+    options: { help: { type: "boolean", short: "h" }, input: { type: "string" },
+      id: { type: "string" }, "case-number": { type: "string" } },
   });
   if (!positionals.length || values.help) {
     console.log(usage);
@@ -45,14 +55,16 @@ async function main() {
   }
   let section: Section | undefined;
   let query: ListQuery | undefined;
-  let visits: Visit[] | undefined;
-  if (positionals.length === 2 && positionals[0] === "portal" && Object.hasOwn(sections, positionals[1]) && !values.input) {
+  let registration: Parameters<typeof runRegisterCommand>[2] | undefined;
+  if (positionals.length === 1 && positionals[0] === "register-reconcile" && !values.input &&
+      values.id?.trim() && (values["case-number"] === undefined || values["case-number"].trim())) {
+    registration = { localId: values.id.trim(), caseNumber: values["case-number"]?.trim() };
+  } else if (values.id !== undefined || values["case-number"] !== undefined) {
+    throw Error("usage");
+  } else if (positionals.length === 2 && positionals[0] === "portal" && Object.hasOwn(sections, positionals[1]) && !values.input) {
     section = positionals[1] as Section;
   } else if (positionals.length === 1 && positionals[0] === "register" && values.input) {
-    section = "register";
-    const input: Visit[] = await readInput(values.input);
-    try { validateVisits(input); } catch { throw Error("invalid_visits"); }
-    visits = input;
+    registration = { input: parseRegistration(await readInput(values.input)) };
   } else if (positionals.length === 1 && positionals[0] === "case-query" && values.input) {
     const input: ListQuery = await readInput(values.input);
     validateListQuery(input);
@@ -62,15 +74,59 @@ async function main() {
     throw Error("usage");
   }
 
-  const context = await openSession();
+  const context = await openSession().catch(async error => {
+    if (registration && error instanceof ProfileInUseError) {
+      let store: CaseStore | undefined;
+      try {
+        store = new CaseStore();
+        const existing = await checkRegistrationWithProfileInUse(store, registration);
+        for (const result of existing) console.log(`${result.status}｜${result.localId}`);
+      } catch {
+        // A locked browser cannot supply any missing registration evidence.
+      } finally {
+        store?.close();
+      }
+    }
+    throw error;
+  });
   const closed = context.waitForEvent("close", { timeout: 0 }).catch(() => {});
-  const page = context.pages()[0] ?? await context.newPage();
-  page.setDefaultTimeout(15_000);
   let step = "準備專用視窗";
   const report = (next: string) => {
     step = next;
     console.error("目前步驟：" + step);
   };
+  const failed = (error: unknown, at: string) => {
+    const reason = error instanceof Error && error.message === "ambiguous_clinic_codes"
+      ? "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼" : error instanceof Error && ["date_selection_mismatch", "time_selection_mismatch"].includes(error.message)
+      ? "無法確認表單起訖與 --input 檔案一致" : error instanceof Error && error.name === "TimeoutError" ? "等待頁面或控制項逾時" :
+      error instanceof Error && error.message.includes("strict mode violation") ? "符合的控制項不唯一" :
+      error instanceof Error && error.message === "unexpected_origin" ? "網頁已離開預期的正式站" : "頁面操作未完成";
+    console.error(`流程已停止於「${at}」：${reason}。請在專用 Chrome 核對目前畫面。`);
+    process.exitCode = 1;
+  };
+  if (registration) {
+    let store: CaseStore | undefined;
+    try {
+      store = new CaseStore();
+      await runRegisterCommand(context, store, registration, report, failed);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code !== "register_lookup_failed") {
+        const message = diagnostics.get(code);
+        if (message) {
+          console.error(message);
+          process.exitCode = 1;
+          await context.close().catch(() => {});
+        } else failed(error, step);
+      }
+    } finally {
+      store?.close();
+    }
+    await closed;
+    return;
+  }
+  const page = context.pages()[0] ?? await context.newPage();
+  page.setDefaultTimeout(15_000);
   try {
     if (section) await openSection(page, section, undefined, report);
     else await page.goto("about:blank");
@@ -89,18 +145,8 @@ async function main() {
       }
       if (query.printCaseNumber) console.log(downloaded ? "列印檔已儲存至下載資料夾內的 BBGU 子目錄。" : "已讀取的結果中找不到唯一列印目標。");
     }
-    if (visits) {
-      report("準備單筆登錄至預覽");
-      console.log(await prepareRegister(page, visits, next => { step = next; }));
-    }
   } catch (error) {
-    const reason = error instanceof Error && error.message === "ambiguous_clinic_codes"
-      ? "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼" : error instanceof Error && ["date_selection_mismatch", "time_selection_mismatch"].includes(error.message)
-      ? "無法確認表單起訖與 --input 檔案一致" : error instanceof Error && error.name === "TimeoutError" ? "等待頁面或控制項逾時" :
-      error instanceof Error && error.message.includes("strict mode violation") ? "符合的控制項不唯一" :
-      error instanceof Error && error.message === "unexpected_origin" ? "網頁已離開預期的正式站" : "頁面操作未完成";
-    console.error(`流程已停止於「${step}」：${reason}。請在專用 Chrome 核對目前畫面。`);
-    process.exitCode = 1;
+    failed(error, step);
   }
   await closed;
 }

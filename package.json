@@ -9,7 +9,9 @@
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "pretest": "npm run build",
-    "test": "playwright test"
+    "test": "playwright test",
+    "pretest:integration": "npm run build",
+    "test:integration": "playwright test tests/build.spec.ts tests/check-shifts.spec.ts tests/register.spec.ts tests/reconcile.spec.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

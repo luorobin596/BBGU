@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { shifts, visit } from "./register-fixture";
 
 const entrypoint = fileURLToPath(new URL("../dist/cli/index.js", import.meta.url));
 const env = { ...process.env, FORCE_COLOR: undefined };
@@ -44,6 +45,26 @@ test("a valid query file passes input validation before the debug guard", async 
   await writeFile(example, JSON.stringify({ category: "register", progress: ["已核准"], caseNumber: "DEMO" }));
   const result = spawnSync(process.execPath, [entrypoint, "case-query", "--input", example], { env: { ...env, PWDEBUG: "1" }, encoding: "utf8" });
   expect(result.stderr).toContain("已啟用 DEBUG 或 PWDEBUG");
+});
+
+test("compiled registration CLI validates input before it attempts to open Chrome", async ({}, info) => {
+  const input = info.outputPath("register.json");
+  const visits = [visit("A", [shifts[2]]), visit("B", [shifts[3]])];
+  for (const [data, message] of [
+    [{ groups: [visits], mode: "間斷" }, "本版只支援「持續」"],
+    [{ groups: [visits], attachment: "/missing/fixture.pdf" }, "附件欄位留白"],
+    [[{ name: "甲機構", times: [{ ...visits[0].times[0], endTime: "0800" }] }], "結束晚於開始"],
+    [{ groups: [visits] }, "已啟用 DEBUG 或 PWDEBUG"],
+    [visits, "已啟用 DEBUG 或 PWDEBUG"],
+  ] as const) {
+    await writeFile(input, JSON.stringify(data));
+    const result = spawnSync(process.execPath, [entrypoint, "register", "--input", input], {
+      env: { ...env, PWDEBUG: "1" }, encoding: "utf8", timeout: 5_000,
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+    expect(result.stderr).not.toContain("fixture.pdf");
+  }
 });
 
 test("local query summary preserves row order and masks full case numbers", async () => {

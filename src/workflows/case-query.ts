@@ -1,4 +1,5 @@
 import type { CaseStore, Category, Interval } from "../records/store.js";
+import type { SearchRegistrations } from "./check-shifts.js";
 
 interface Dates { from: string; to: string }
 export interface Query {
@@ -43,11 +44,37 @@ function validDay(day: string) {
   return /^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(+parsed) && parsed.toISOString().startsWith(day);
 }
 
-function submittedDate(value: string | null) {
+export function portalSubmittedDate(value: string | null) {
   if (!value || !/^\d{7}$/.test(value)) throw Error("unknown_submitted_date");
   const day = (+value.slice(0, 3) + 1911) + "-" + value.slice(3, 5) + "-" + value.slice(5);
   if (!validDay(day)) throw Error("unknown_submitted_date");
   return day;
+}
+
+export function registrationListEvidence(store: CaseStore, result: {
+  cases: { caseNumber: string; progress: string; rocSubmittedDate: string | null }[];
+  total: number;
+}): Awaited<ReturnType<SearchRegistrations>> {
+  let complete = result.total === result.cases.length &&
+    new Set(result.cases.map(row => row.caseNumber)).size === result.total;
+  const cases = result.cases.flatMap(row => {
+    if (!row.caseNumber) {
+      complete = false;
+      return [];
+    }
+    let submittedDate: string;
+    try {
+      submittedDate = portalSubmittedDate(row.rocSubmittedDate);
+    } catch {
+      complete = false;
+      return [];
+    }
+    const stored = store.findByNumber(row.caseNumber);
+    const actual = stored?.category === "register" && stored.state === "submitted" &&
+      stored.submittedDate === submittedDate ? stored.actual : undefined;
+    return [{ caseNumber: row.caseNumber, progress: row.progress, submittedDate, actual }];
+  });
+  return { complete, cases };
 }
 
 export async function queryCases(store: CaseStore, query: Query, readPages: ReadPages, forceRefresh = false) {
@@ -89,7 +116,7 @@ export async function queryCases(store: CaseStore, query: Query, readPages: Read
             uncertain = true;
             continue;
           }
-          const day = row.progress === "未送審" ? null : submittedDate(row.rocSubmittedDate);
+          const day = row.progress === "未送審" ? null : portalSubmittedDate(row.rocSubmittedDate);
           const previous = results.get(row.caseNumber);
           if (previous && previous.progress === row.progress && previous.submittedDate === day) continue;
           if (previous && !(previous.progress === "未送審" && day)) {

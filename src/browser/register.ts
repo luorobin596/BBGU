@@ -106,6 +106,51 @@ async function verifyTimeInputs(page: Page, interval: Visit["times"][number], re
       await page.locator("#PRD_EDATE_HM").inputValue() !== interval.endTime) throw Error("time_selection_mismatch");
 }
 
+async function findClinic(page: Page, visit: Visit, report: (step: string) => void, location = "") {
+  checkPortal(page);
+  await filterClinic(page, visit);
+  report("開啟機構搜尋選單" + location);
+  const arrows = page.getByLabel("", { exact: true }).locator("b").filter({ visible: true });
+  let clinicDropdown = arrows;
+  if (await arrows.count() > 1) {
+    // Prefer the input area shared with the institution type filter over saved rows.
+    const area = page.locator("#filter").locator("xpath=ancestor::*[.//*[@aria-labelledby or @aria-label]//b][1]");
+    clinicDropdown = arrows.and(area.locator("b"));
+  }
+  const select2 = await clinicDropdown.locator("xpath=ancestor::*[contains(concat(' ',normalize-space(@class),' '),' select2-container ')]").count() > 0;
+  await clinicDropdown.click();
+
+  report("輸入機構名稱或代碼" + location);
+  const openPanel = page.locator(".select2-dropdown:visible");
+  const allSearch = page.locator('input[type="search"]:visible');
+  if (select2) await openPanel.waitFor();
+  else await allSearch.first().waitFor();
+  const scoped = select2 || await openPanel.count() > 0;
+  const search = scoped ? openPanel.locator('input[type="search"]:visible') : allSearch;
+  await search.fill(visit.code || visit.name);
+
+  report("核對並選取唯一機構候選" + location);
+  const options = scoped ? openPanel : page;
+  const name = visit.code ? visit.name + "(" + visit.code + ")" :
+    new RegExp("^" + escapePattern(visit.name) + "\\([^()]+\\)$");
+  const clinic = options.getByRole("treeitem", { name, exact: true });
+  if (!visit.code) {
+    await clinic.first().waitFor();
+    const labels = new Set((await clinic.allInnerTexts()).map(text => text.trim()));
+    if (labels.size > 1) throw Error("ambiguous_clinic_codes");
+  }
+  const selected = (await clinic.innerText()).trim();
+  const code = selected.match(/\(([^()]+)\)$/)?.[1];
+  if (!code) throw Error("missing_clinic_code");
+  return { clinic, selected, code };
+}
+
+export async function lookupRegisterCode(page: Page, visit: Visit, report: (step: string) => void) {
+  checkPortal(page);
+  await page.getByRole("button", { name: "單筆申請" }).click();
+  return (await findClinic(page, visit, report)).code;
+}
+
 // Call after opening the register section and reconciling the requested shifts.
 export async function prepareRegister(page: Page, visits: Visit[], report: (step: string) => void = () => {}) {
   validateVisits(visits);
@@ -114,40 +159,8 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
   await page.getByRole("button", { name: "單筆申請" }).click();
   for (const [index, visit] of visits.entries()) {
     report(`篩選被支援機構（${index + 1}/${visits.length}）`);
-    checkPortal(page);
-    await filterClinic(page, visit);
     const location = `（機構 ${index + 1}/${visits.length}）`;
-    report("開啟機構搜尋選單" + location);
-    const arrows = page.getByLabel("", { exact: true }).locator("b").filter({ visible: true });
-    let clinicDropdown = arrows;
-    if (await arrows.count() > 1) {
-      // Prefer the input area shared with the institution type filter over saved rows.
-      const area = page.locator("#filter").locator("xpath=ancestor::*[.//*[@aria-labelledby or @aria-label]//b][1]");
-      clinicDropdown = arrows.and(area.locator("b"));
-    }
-    const select2 = await clinicDropdown.locator("xpath=ancestor::*[contains(concat(' ',normalize-space(@class),' '),' select2-container ')]").count() > 0;
-    await clinicDropdown.click();
-
-    report("輸入機構名稱或代碼" + location);
-    const openPanel = page.locator(".select2-dropdown:visible");
-    const allSearch = page.locator('input[type="search"]:visible');
-    if (select2) await openPanel.waitFor();
-    else await allSearch.first().waitFor();
-    const scoped = select2 || await openPanel.count() > 0;
-    const search = scoped ? openPanel.locator('input[type="search"]:visible') : allSearch;
-    await search.fill(visit.code || visit.name);
-
-    report("核對並選取唯一機構候選" + location);
-    const options = scoped ? openPanel : page;
-    const name = visit.code ? visit.name + "(" + visit.code + ")" :
-      new RegExp("^" + escapePattern(visit.name) + "\\([^()]+\\)$");
-    const clinic = options.getByRole("treeitem", { name, exact: true });
-    if (!visit.code) {
-      await clinic.first().waitFor();
-      const labels = new Set((await clinic.allInnerTexts()).map(text => text.trim()));
-      if (labels.size > 1) throw Error("ambiguous_clinic_codes");
-    }
-    const selected = (await clinic.innerText()).trim();
+    const { clinic, selected, code } = await findClinic(page, visit, report, location);
     await clinic.click();
     const timeLinks = page.getByRole("link", { name: "時間輸入" });
     const existingLinks = await timeLinks.count();
@@ -158,8 +171,6 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     report("等待新增機構的「時間輸入」連結");
     await timeLinks.nth(existingLinks).waitFor();
 
-    const code = selected.match(/\(([^()]+)\)$/)?.[1];
-    if (!code) throw Error("missing_clinic_code");
     const namedRows = page.getByRole("row").filter({ has: timeLinks })
       .filter({ has: page.getByRole("cell", { name: visit.name, exact: true })
         .or(page.getByRole("cell", { name: selected, exact: true })) });

@@ -12,9 +12,11 @@
 
   驗收紀錄只填副本是否交付、兩項驗收結果與缺口。副本交付後由 1.3 驗證正式頁面的實際定位與預覽流程。
 
-- [ ] 1.2 辨識重複與時段衝突。同機構相同核准／審核中時段略過，部分重疊標待確認，其餘仍可準備。 驗證：五班含完全重複、部分重疊與無衝突；另測全部重複。
+- [x] 1.2 辨識重複與時段衝突。同機構相同核准／審核中時段略過，部分重疊標待確認，其餘仍可準備。 驗證：五班含完全重複、部分重疊與無衝突；另測全部重複。
   規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)
   前置工作：[case-query 1.1](../add-case-query/tasks.md)。預估範圍：src/workflows/check-shifts.ts、tests/check-shifts.spec.ts。
+
+  2026-12-01 離線通過同一組五班的核准與審核中重複、部分重疊、起訖相接、跨機構、非有效進度及全部重複不建立申請。本人同意先沿用單頁查詢及 SQLite 已核實時段。已測單頁筆數不足或未取得實際時段時保留待確認。正式查詢欄位及結果由本人依 1.4 核對。
 
 - [x] 1.3 依審查稿準備「持續」單筆到預覽。以替身驗證機構核對、逐筆新增、列表不符、未知頁與逾時，再由本人以需要辦理的案件核對實際頁面至預覽。
   規格依據：[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](specs/register/spec.md)
@@ -29,10 +31,14 @@
   規格依據：[register](specs/register/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[local-records 1.2](../add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。
 
+  2026-12-01 離線通過舊陣列及獨立分組輸入、本機班別補全及差異檢查、兩機構合為一筆、兩組分開準備，並驗證不支援模式、無效起訖與附件均在啟動瀏覽器前停止。待本人核對新 CLI 的單頁預查、逐筆「持續」、附件留白、跨機構同筆、獨立組別各自預覽及 `ready_for_review` 的人工編輯。
+
 - [ ] 1.5 核對人工送審與中斷恢復。以替身驗證成功畫面、唯一已送審案件、僅到預覽及未知結果，並驗證暫存庫重啟、雙入口競爭與手改單一時段的結果。關窗、逾時或同案併發均先核對，避免重送。
   規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)、[local-records](../add-local-records/specs/local-records/spec.md)
   情境驗收：以人工修改單次時段 驗證案件與常用早班分別保存。
   前置工作：[register 1.4](tasks.md)。預估範圍：src/workflows/reconcile.ts、src/records/store.ts、tests/reconcile.spec.ts。
+
+  2026-12-01 離線使用同組虛構案例與暫存 SQLite 驗證已核實收據、唯一本機可核實案件、僅預覽、關窗或逾時、重啟、雙連線同案競爭。手改單次起訖後，案件保存核實值，原早班設定照舊。正式送審與送審後畫面需由本人核對。成功畫面的定位及實際起訖來源待驗，單頁只有摘要時維持 `pending_verification`。
 
 - [ ] 1.6 轉換 Register Skill。文字、圖片及授權日曆可辨識候選；資料不足或時段衝突須確認；Skill 調用業務工具。 驗證：虛構行程驗同日接續、獨立事件、未知機構與明示更改。
   規格依據：[register](specs/register/spec.md)、[platform-packaging](../add-platform-packaging/specs/platform-packaging/spec.md)

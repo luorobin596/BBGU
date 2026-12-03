@@ -2,10 +2,15 @@
 
 以 Playwright Test 驗證命令列、瀏覽器操作、業務流程及本機紀錄。執行入口為 `npm test`。
 
+執行 `npm run test:integration` 可驗證 CLI 輸入、登錄防重、分組與中斷恢復，使用虛構案件、暫存 SQLite 與替身回應。
+
 - [CLI 啟動、輸入與摘要](build.spec.ts)
 - [專用 Chrome 與 Profile](session.spec.ts)
 - [平台導覽與狀態驗證](portal.spec.ts)
 - [登錄填表與預覽](register-browser.spec.ts)
+- [登錄防重與時段衝突](check-shifts.spec.ts)
+- [登錄分組與流程](register.spec.ts)
+- [送審結果核對與恢復](reconcile.spec.ts)
 - [案件查詢頁面與定位](query-browser.spec.ts)
 - [查詢、同步與案件狀態](query.spec.ts)
 - [SQLite 持久化與交易](records.spec.ts)
