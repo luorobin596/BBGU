@@ -1,9 +1,9 @@
 import { querySummaryLines } from "./query-summary.js";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { openSession, ProfileInUseError } from "../browser/session.js";
+import { openSession, SessionInUseError } from "../browser/session.js";
 import { openSection, sections, type Section } from "../browser/portal.js";
-import { checkRegistrationWithProfileInUse, runRegisterCommand } from "./register.js";
+import { checkRegistrationWithSessionInUse, runRegisterCommand } from "./register.js";
 import { CaseStore } from "../records/store.js";
 import { parseRegistration } from "../workflows/register.js";
 
@@ -29,6 +29,7 @@ const diagnostics = new Map(Object.entries({
   input_unreadable: "無法讀取 --input 指定的檔案，請檢查檔案類型與讀取權限。",
   invalid_json: "輸入檔的 JSON 語法錯誤，請檢查雙引號與逗號。",
   invalid_query: "查詢欄位格式錯誤，請比對 examples/case-query.json 的 category、progress 與欄位格式。",
+  case_download_unsupported: "案件查詢已移除下載功能，請從輸入檔移除 printCaseNumber。",
   missing_query_key: "請在查詢檔中提供 caseNumber 或 dates。",
   invalid_dates: "請提供有效的 dates.from 與 dates.to，格式為 YYYY-MM-DD。",
   portal_date_limit: "支援日期須自 2023-08-02 起，起日須早於或等於迄日，區間最多兩年。",
@@ -74,12 +75,12 @@ async function main() {
     throw Error("usage");
   }
 
-  const context = await openSession().catch(async error => {
-    if (registration && error instanceof ProfileInUseError) {
+  const { context, close, closed } = await openSession().catch(async error => {
+    if (registration && error instanceof SessionInUseError) {
       let store: CaseStore | undefined;
       try {
         store = new CaseStore();
-        const existing = await checkRegistrationWithProfileInUse(store, registration);
+        const existing = await checkRegistrationWithSessionInUse(store, registration);
         for (const result of existing) console.log(`${result.status}｜${result.localId}`);
       } catch {
         // A locked browser cannot supply any missing registration evidence.
@@ -89,7 +90,6 @@ async function main() {
     }
     throw error;
   });
-  const closed = context.waitForEvent("close", { timeout: 0 }).catch(() => {});
   let step = "準備專用視窗";
   const report = (next: string) => {
     step = next;
@@ -116,7 +116,7 @@ async function main() {
         if (message) {
           console.error(message);
           process.exitCode = 1;
-          await context.close().catch(() => {});
+          await close().catch(() => {});
         } else failed(error, step);
       }
     } finally {
@@ -133,17 +133,13 @@ async function main() {
     if (query) {
       const other = query.progress.filter(s => s !== "未送審");
       const groups = query.progress.includes("未送審") && other.length ? [["未送審"], other] : [query.progress];
-      let downloaded = false;
       for (const [index, progress] of groups.entries()) {
         if (index) await openSection(page, "case-query", undefined, report);
         report("填寫案件查詢表單與讀取結果");
-        const result = await inspectQueryPage(page, { ...query, progress,
-          printCaseNumber: downloaded ? undefined : query.printCaseNumber }, undefined, next => { step = next; });
-        downloaded ||= result.downloaded;
+        const result = await inspectQueryPage(page, { ...query, progress }, next => { step = next; });
         console.log(`本頁已讀取 ${result.cases.length} 筆，平台共 ${result.total} 筆。`);
         for (const line of querySummaryLines(result.cases)) console.log(line);
       }
-      if (query.printCaseNumber) console.log(downloaded ? "列印檔已儲存至下載資料夾內的 BBGU 子目錄。" : "已讀取的結果中找不到唯一列印目標。");
     }
   } catch (error) {
     failed(error, step);
@@ -155,8 +151,8 @@ main().catch((error: unknown) => {
   if (error instanceof Error && error.message === "usage") {
     console.error(usage);
     process.exitCode = 2;
-  } else if (error instanceof ProfileInUseError) {
-    console.error("專用 Chrome Profile 已被使用。");
+  } else if (error instanceof SessionInUseError) {
+    console.error("專用 Chrome 工作階段已開啟。");
     process.exitCode = 1;
   } else {
     if (error instanceof Error && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS")) {
@@ -165,7 +161,7 @@ main().catch((error: unknown) => {
       return;
     }
     console.error(diagnostics.get(error instanceof Error ? error.message : "") ??
-      "無法啟動專用 Chrome 工作階段，請確認已安裝 Google Chrome，且專用 Profile 目錄可供寫入。");
+      "無法啟動專用 Chrome 工作階段，請確認已安裝 Google Chrome，且 BBGU 資料目錄可供寫入。");
     process.exitCode = 1;
   }
 });

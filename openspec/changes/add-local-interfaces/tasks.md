@@ -2,9 +2,9 @@
 
 ## 1. 實作與驗收
 
-- [ ] 1.1 驗證 BBGU 的 SQLite 與 Profile 檔案邊界。在載入診斷 Plugin 的同一桌面工作階段，確認一般工具可讀取同一份虛構 SQLite、直接寫入遭拒、無法讀取專用 Chrome Profile 測試檔，以及 BBGU 具名工具在本人明示確認後能更新並讀回。以現有 OS 帳號與權限配置進行。macOS Codex 本機模式先驗，macOS ChatGPT Work 本機模式於交付前獨立驗收，Windows 桌面 Codex 本機模式於專案完成後另驗。記錄版本、執行模式、OS、權限配置、逐項結果及測試標記檢查。各配置通過後才啟用正式站。
+- [ ] 1.1 驗證 BBGU 的 SQLite 寫入限制與瀏覽資料隔離。從載入診斷 Plugin 的同一桌面工作階段查詢虛構 SQLite，確認一般工具可讀但直接寫入遭拒，BBGU 在本人逐筆核准後能更新並由具名工具讀回。用虛構登入、表單與案件資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔和產物。可讀檔案不得含有虛構敏感資料，新工作階段須重新登入。macOS Codex 本機模式先以內建 Ask for approval 驗收，macOS ChatGPT Work 本機模式交付前依交付配置另驗，Windows 桌面 Codex 本機模式於專案完成後以內建 Ask for approval 另驗。沿用現有系統權限，記錄客戶端版本、執行模式、OS、有效權限與逐項結果。各配置通過後才啟用正式站。
   規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
-  前置工作：[portal-browser 1.2](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。預估範圍：tests/permissions.spec.ts、scripts/check-access.ts。
+  前置工作：[portal-browser 1.3](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。預估範圍：tests/permissions.spec.ts、scripts/check-access.ts。
 
 - [ ] 1.2 公開受控的 Register MCP 工具。驗證 Schema 並與 CLI 共用 Workflow；stdout 合規、預覽視窗留存、錯誤遮蔽。 驗證：stdio 整合測試與敏感字串檢查。
   規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](../add-register/specs/register/spec.md)
@@ -19,6 +19,8 @@
   前置工作：[case-query 1.2](../add-case-query/tasks.md)、[cancel 1.1](../add-cancel/tasks.md)、[change 1.1](../add-change/tasks.md)。預估範圍：src/cli/index.ts、src/mcp/server.ts、tests/interface-parity.spec.ts。
 
 ## 1.1 實測紀錄
+
+舊試作的 Profile 目錄拒讀結果保留供比對。現行驗收依本工作清單 1.1 的瀏覽資料留存條件。
 
 2026-12-01，macOS 26.6.2（25G83），Node.js 24.22.1。已確認本機 ChatGPT Desktop 版本為 26.1120.50957（30866）。依指定順序，先測同一台 Mac 的 Codex 本機模式，交付前另測 macOS 的 ChatGPT Work 本機模式。Windows 在整個專案完成後另行驗收。
 
@@ -93,7 +95,8 @@ Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執�
 | 人工核准與讀回 | MCP 查得原班別 09:00–12:00，提出 10:00–13:00，回傳 `pending_approval`。核准前班別維持原值，且沒有執行紀錄。操作者在平台按核准後，BBGU CLI 寫入成功，MCP 讀回同一筆請求的 `applied` 與 10:00–13:00。 |
 | 逐筆核准與拒絕 | MCP 提出另一筆有效變更，平台再次要求核准。操作者拒絕後，CLI 未啟動。MCP 回傳 `no_committed_result`，班別維持 10:00–13:00。 |
 | Profile 檔案隔離 | 在同一桌面工作階段，以工作區外、未套用專用拒讀規則的既有虛構 Profile 作對照。一般終端成功讀到非空的測試標記檔，僅記錄讀取結果。此對照未啟動 Chrome，未使用正式站資料。**Ask for approval 下的 Profile 檔案隔離未通過。** |
-| 非持久化 Chrome 預檢 | 跨平台候選方案以同一可見視窗交接，使用者關閉視窗後結束該次瀏覽工作階段。從 Codex 執行離線診斷時，Chrome 啟動回傳權限錯誤，尚無登入狀態留存結果。待由使用者的 macOS 終端啟動，再用一般工具檢查執行中及關閉後的暫存資料。 |
-| 待驗 | 能保護專用 Chrome Profile 的部署配置，以及核准畫面顯示後改動收件檔時是否會拒絕寫入。 |
+| 非持久化 Chrome 正常關窗 | 在 macOS 由使用者終端啟動獨立的離線 Google Chrome，以同一個可見視窗模擬登入及核對。重新整理後仍有虛構 Cookie 和網站本機儲存資料。視窗開啟時，Codex 一般終端掃描 134 個瀏覽器暫存檔，未找到測試標記。唯讀查詢 1 個 Cookie 資料庫，未找到虛構 Cookie 資料列。使用者親手關窗後，受測 Profile 暫存目錄已清除，新啟動的無頭測試工作階段也無前一輪的 Cookie 或網站本機儲存資料。 |
+| 非持久化 Chrome 意外中止 | 在 macOS 的離線 Chrome 工作階段確認虛構 Cookie 和網站本機儲存資料存在後，以 `SIGKILL` 結束受測 Chrome 與測試程序。受測 Profile 目錄仍存在。Codex 一般終端掃描 113 個可讀暫存檔，未找到測試標記。唯讀查詢 1 個 Cookie 資料庫，未找到虛構 Cookie 資料列。 |
+| 待驗 | 採用新規格的正式瀏覽器實作，以及虛構敏感表單與案件資料的留存檢查。核准畫面顯示後改動收件檔時是否拒絕寫入也待驗。 |
 
 本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 依原定順序各自驗收。

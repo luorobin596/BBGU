@@ -1,6 +1,3 @@
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
 import type { Page } from "playwright";
 import { checkPortal } from "./portal.js";
 import type { Query } from "../workflows/case-query.js";
@@ -18,13 +15,13 @@ export interface ListQuery extends Query {
   institutionName?: string;
   practitionerId?: string;
   practitionerName?: string;
-  printCaseNumber?: string;
 }
 
 export function validateListQuery(q: ListQuery) {
   if (!q || !Object.hasOwn(categories, q.category) || !Array.isArray(q.progress) || !q.progress.length ||
       !q.progress.every(s => s === "未送審" || statuses.includes(s))) throw Error("invalid_query");
-  for (const key of [...Object.keys(fields), "printCaseNumber"] as (keyof typeof fields | "printCaseNumber")[]) {
+  if (Object.hasOwn(q, "printCaseNumber")) throw Error("case_download_unsupported");
+  for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
     if (q[key] !== undefined && (typeof q[key] !== "string" || !q[key]?.trim())) throw Error("invalid_query");
   }
   if (!q.caseNumber && !q.dates) throw Error("missing_query_key");
@@ -63,8 +60,7 @@ async function selectDate(page: Page, day: string, end: boolean, report: ReportS
     .filter({ visible: true }).click();
 }
 
-export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = join(homedir(), "Downloads"),
-  report: ReportStep = () => {}) {
+export async function inspectQueryPage(page: Page, q: ListQuery, report: ReportStep = () => {}) {
   validateListQuery(q);
   const draft = q.progress.includes("未送審");
   if (draft && q.progress.some(s => s !== "未送審")) throw Error("separate_status_searches");
@@ -129,7 +125,7 @@ export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = j
   await success.waitFor();
   checkPortal(page);
   const total = Number((await success.innerText()).match(/\d+/)?.[0]);
-  if (!total) return { cases: [], total, downloaded: false };
+  if (!total) return { cases: [], total };
   report("辨識查詢結果表頭與資料列");
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號" }) });
   const headers = (await table.getByRole("columnheader").allTextContents()).map(s => s.trim());
@@ -152,22 +148,7 @@ export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = j
     const [number, progress, date] = values;
     if (!number || (q.caseNumber && number !== q.caseNumber) || !q.progress.includes(progress) ||
         (progress !== "未送審" && !/^\d{7}$/.test(date))) throw Error("unexpected_result");
-    summaries.push({ number, row, progress, date });
+    summaries.push({ caseNumber: number, progress, rocSubmittedDate: date || null });
   }
-  let downloaded = false;
-  if (q.printCaseNumber) {
-    const targets = summaries.filter(r => r.number === q.printCaseNumber);
-    if (targets.length === 1) {
-      checkPortal(page);
-      report("下載指定案件的列印檔");
-      const [file] = await Promise.all([page.waitForEvent("download"),
-        targets[0].row.getByRole("link", { name: "列印", exact: true }).click()]);
-      await mkdir(downloadDir, { recursive: true });
-      const folder = await mkdtemp(join(downloadDir, "BBGU-"));
-      const name = basename(file.suggestedFilename()).replace(/[^\p{L}\p{N}_.-]/gu, "_");
-      await file.saveAs(join(folder, !name || /^\.+$/.test(name) ? "download" : name));
-      downloaded = true;
-    }
-  }
-  return { cases: summaries.map(({ number, progress, date }) => ({ caseNumber: number, progress, rocSubmittedDate: date || null })), total, downloaded };
+  return { cases: summaries, total };
 }

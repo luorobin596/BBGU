@@ -17,13 +17,13 @@ CLI 與本機 stdio MCP 使用同一業務契約，檢查 Schema、權限與允�
 
 ## Risks / Trade-offs
 
-- 同帳號的終端與檔案工具可能直接存取資料庫或專用 Chrome Profile。驗收依實際配置確認 SQLite 寫入限制與 Profile 檔案的讀取限制。Browser Use 與 Computer Use 開關和視窗控制由宿主及使用者管理，超出 BBGU 的驗收範圍。
+- 一般終端與檔案工具可能讀到工作區外的瀏覽器暫存檔。由 BBGU 使用非持久化專用 Chrome 工作階段保護瀏覽資料，驗收檢查可讀檔案中的資料內容與 SQLite 的寫入限制。Browser Use 與 Computer Use 開關和視窗控制由宿主及使用者管理，超出 BBGU 的驗收範圍。
 - macOS 與 Windows 的桌面 Codex 本機模式，以及 macOS 的 ChatGPT Work 本機模式適用 SQLite 唯讀例外。一般工具可能看到完整案件編號等 MCP 回應未提供的欄位。MCP 仍依各工具契約限制回應欄位。
 
 ## 操作細節與驗收依據
 
 CLI 與 stdio MCP 共用業務 Workflow。暴露四類高階業務操作及命名明確的機構／班別設定工具。驗證輸入 Schema、操作權限、時段格式與可接受狀態。禁止任意 SQL 寫入、DOM 讀取、JavaScript、任意點擊及最終送審工具。
 人工交接回傳 ready_for_review 與不含敏感資訊的執行識別；本機程序持有瀏覽器到本人結束或交接中斷。避免 MCP 呼叫返回時提早關窗。stdout 僅作協議傳輸；錯誤及診斷只輸出允許欄位。上游錯誤不得直接透傳。
-驗收時比對 CLI 與 MCP 的案件狀態，確認非法參數不操作網站，並檢查成功、逾時、例外與日誌是否洩漏測試標記。具名查詢僅回傳允許欄位，具名更新需本人明示確認且限已核對目標。一般工具須無法直接寫入 SQLite 或讀取專用 Chrome Profile 的測試檔。
+驗收時比對 CLI 與 MCP 的案件狀態，確認非法參數不操作網站，並檢查成功、逾時、例外與日誌是否洩漏測試標記。具名查詢僅回傳允許欄位，具名更新需本人明示確認且限已核對目標。一般工具須無法直接寫入 SQLite。瀏覽資料以[共用 Chrome 工作階段](../add-portal-browser/specs/portal-browser/spec.md)的非持久化與敏感資料留存條件驗收。
 
-先保留 macOS Codex 本機模式預設權限與命令層 `deny` 的實測作為基準。在載入診斷 Plugin 的同一工作階段，核對一般工具與 MCP 所指向的是同一份虛構資料庫，測試檔案與終端的一般工具能否讀寫 SQLite、讀取專用 Chrome Profile 測試檔，再測 BBGU 具名工具能否在本人核准後寫入並讀回。macOS ChatGPT Work 本機模式於交付前依相同唯讀條件獨立重跑。Windows 桌面 Codex 本機模式在專案完成後依相同條件另測。
+macOS Codex 本機模式先用內建 Ask for approval 驗收，沿用現有系統權限，並保留舊 Profile 拒讀試驗結果供比對。在載入診斷 Plugin 的同一工作階段，用同一份虛構 SQLite 驗證一般工具直接讀取、直接寫入遭拒、本人逐筆核准及更新讀回。另以虛構資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔、快取與產物。macOS ChatGPT Work 本機模式於交付前依交付配置獨立重跑。Windows 桌面 Codex 本機模式在專案完成後以內建 Ask for approval 另測。

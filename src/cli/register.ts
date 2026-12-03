@@ -11,7 +11,7 @@ import { pendingRegistrationIds, resolveRegistration, runRegistration, type pars
 type RegistrationCommand = { input: ReturnType<typeof parseRegistration> } |
   { localId: string; caseNumber?: string };
 
-export async function checkRegistrationWithProfileInUse(store: CaseStore, command: RegistrationCommand) {
+export async function checkRegistrationWithSessionInUse(store: CaseStore, command: RegistrationCommand) {
   if ("localId" in command) {
     const existing = store.read(command.localId);
     return existing?.category === "register" ? [{ localId: existing.localId,

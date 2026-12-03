@@ -28,11 +28,11 @@ flowchart TB
         Browser["Playwright<br/>工作階段、定位、頁面驗證"]
         Records["紀錄層 · src/records"]
         Chrome["可見的專用 Chrome"]
+        Session["非持久化 Chrome 工作階段"]
         Setup["Setup／Doctor"]
 
         subgraph Data["BBGU 固定的 OS 使用者資料目錄"]
             SQLite[("SQLite<br/>案件、執行紀錄、機構設定")]
-            Profile[("專用 Chrome Profile")]
         end
 
         MCP -->|"受控本機通道"| Service --> Workflow
@@ -40,7 +40,7 @@ flowchart TB
         Workflow --> Browser --> Chrome
         Workflow --> Records
         Records <-->|"內部讀寫"| SQLite
-        Chrome <-->|"工作階段"| Profile
+        Chrome -->|"當次登入與核對"| Session
         Setup -.->|"啟動與環境檢查"| MCP
         Setup -.->|"初始化資料目錄並檢查權限"| Data
     end
@@ -71,7 +71,7 @@ flowchart TB
     Tests -.->|"工具契約、輸出與宿主隔離"| MCP
 ```
 
-MCP 工具契約限制回傳欄位，Agent 只能在本人明示確認後，以具名 MCP 工具更新 SQLite。唯讀例外適用於 macOS 與 Windows 的桌面 Codex 本機模式，以及 macOS 的 ChatGPT Work 本機模式。只有通過資料庫與 Profile 檔案隔離驗收的配置可以啟用 Agent 的正式站流程。BBGU 的瀏覽器自動化由本機工作流程執行，使用者在同一 Chrome 視窗接手。
+MCP 工具契約限制回傳欄位，Agent 只能在本人明示確認後，以具名 MCP 工具更新 SQLite。唯讀例外適用於 macOS 與 Windows 的桌面 Codex 本機模式，以及 macOS 的 ChatGPT Work 本機模式。只有通過 SQLite 寫入限制與瀏覽資料隔離驗收的配置可以啟用 Agent 的正式站流程。BBGU 的瀏覽器自動化由本機工作流程執行，使用者在同一 Chrome 視窗接手。
 
 ## Repository 目錄樹
 
@@ -113,6 +113,6 @@ BBGU/
 
 本人登入或完成身分驗證後，Workflow 確認頁面狀態才繼續。遇到未知狀態時停止。到達預覽時，MCP 回傳 `ready_for_review` 與本機執行識別碼。本人操作最後一步，Workflow 查到正式結果後才記為已送審。中斷或無法核對時保留待確認，重試前再查核。
 
-程式與共用資源從套件根目錄載入。CLI 和 MCP 依 OS 解析固定的使用者資料目錄。SQLite 與 Chrome Profile 分開存放，套件升級沿用原位置。詳見 [設計](DESIGN.md) 和 [安全](SECURITY.md)。
+程式與共用資源從套件根目錄載入。CLI 和 MCP 依 OS 解析固定的使用者資料目錄。套件升級沿用 SQLite 的位置。專用 Chrome 每次由空白工作階段啟動，使用者核對後自行關窗。詳見 [設計](DESIGN.md) 和 [安全](SECURITY.md)。
 
 上圖呈現目標架構。目前已建立 CLI 骨架、編譯及測試環境。各功能的實作進度見 [開發計畫](PLANS.md) 和 [OpenSpec](openspec/README.md)。模組責任、依賴方向或資料邊界有變更時，同步更新本文件及架構圖。

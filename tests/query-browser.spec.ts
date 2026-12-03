@@ -1,11 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { inspectQueryPage, validateListQuery } from "../src/browser/query";
 import { portalHome } from "../src/browser/portal";
 
-test("reads recorded columns, prints only the requested row, and stays on results", async ({ page }, info) => {
-  await page.route("**/print/*", r => r.fulfill({ headers: { "Content-Disposition": 'attachment; filename="case.txt"' }, body: "TEST" }));
+test("reads recorded columns and stays on results without opening print links", async ({ page }) => {
+  let printRequests = 0;
+  await page.route("**/print/*", route => {
+    printRequests++;
+    return route.abort();
+  });
   await page.route(portalHome, r => r.fulfill({ contentType: "text/html; charset=utf-8", body: `
     <form id="main_form"><label>申請類別</label><select id="SearchType"><option value="01">登錄</option></select>
     <label>申請進度</label><label><input type="radio">其他狀態</label>
@@ -16,17 +18,17 @@ test("reads recorded columns, prints only the requested row, and stays on result
     ${['A','B'].map(id=>'<tr><td>'+id+'</td><td>已核准</td><td>1151104</td><td><a href="/print/'+id+'">列印</a></td></tr>').join('')}</table></section>` }));
   await page.goto(portalHome);
   // Use a date range in production for searches spanning several different case numbers.
-  const q = { category: "register" as const, caseNumber: "B", progress: ["已核准"], institutionName: "範例", printCaseNumber: "B" };
-  await expect(inspectQueryPage(page, q, info.outputDir)).rejects.toThrow("unexpected_result");
+  const q = { category: "register" as const, caseNumber: "B", progress: ["已核准"], institutionName: "範例" };
+  await expect(inspectQueryPage(page, q)).rejects.toThrow("unexpected_result");
   await page.goto(portalHome);
   await page.getByRole("cell", { name: "A", includeHidden: true, exact: true }).evaluate(cell=>cell.parentElement!.remove());
   await page.locator("section p").evaluate(p=>p.textContent="查詢成功！共 1 筆資料");
-  const result = await inspectQueryPage(page, q, info.outputDir);
-  expect(result).toEqual({ cases: [{ caseNumber: "B", progress: "已核准", rocSubmittedDate: "1151104" }], total: 1, downloaded: true });
+  const result = await inspectQueryPage(page, q);
+  expect(result).toEqual({ cases: [{ caseNumber: "B", progress: "已核准", rocSubmittedDate: "1151104" }], total: 1 });
   await expect(page.locator("#SearchStatus2_02")).toBeChecked();
   await expect(page.locator("#SearchStatus2_01")).not.toBeChecked();
   await expect(page.locator("#BAS_NAME")).toHaveValue("範例");
-  expect(await readFile(join(info.outputDir, (await readdir(info.outputDir)).find(s=>s.startsWith("BBGU-"))!, "case.txt"), "utf8")).toBe("TEST");
+  expect(printRequests).toBe(0);
   expect(page.url()).toBe(portalHome);
 });
 
@@ -60,7 +62,7 @@ test("draft query verifies both recorded calendar selections before submitting",
     }</script>` }));
   await page.goto(portalHome);
   const results = await inspectQueryPage(page, { category: "cancel", progress: ["未送審"], dates: {from: "2026-12-04", to: "2026-12-04"} });
-  expect(results).toEqual({ cases: [], total: 0, downloaded: false });
+  expect(results).toEqual({ cases: [], total: 0 });
 });
 
 test("recorded status checkboxes work with an unnamed mode radio and omitted optional fields", async ({ page }) => {
@@ -77,6 +79,6 @@ test("recorded status checkboxes work with an unnamed mode radio and omitted opt
   await page.reload();
   await page.locator("#SearchType").evaluate(node => node.remove());
   let step = "";
-  await expect(inspectQueryPage(page, q, undefined, next => { step = next; })).rejects.toThrow();
+  await expect(inspectQueryPage(page, q, next => { step = next; })).rejects.toThrow();
   expect(step).toBe("選取申請類別（SearchType）");
 });

@@ -45,6 +45,13 @@ test("a valid query file passes input validation before the debug guard", async 
   await writeFile(example, JSON.stringify({ category: "register", progress: ["已核准"], caseNumber: "DEMO" }));
   const result = spawnSync(process.execPath, [entrypoint, "case-query", "--input", example], { env: { ...env, PWDEBUG: "1" }, encoding: "utf8" });
   expect(result.stderr).toContain("已啟用 DEBUG 或 PWDEBUG");
+
+  await writeFile(example, JSON.stringify({ category: "register", progress: ["已核准"], caseNumber: "DEMO", printCaseNumber: "DEMO" }));
+  const oldInput = spawnSync(process.execPath, [entrypoint, "case-query", "--input", example], {
+    env: { ...env, PWDEBUG: "1" }, encoding: "utf8",
+  });
+  expect(oldInput.status).toBe(1);
+  expect(oldInput.stderr).toContain("請從輸入檔移除 printCaseNumber");
 });
 
 test("compiled registration CLI validates input before it attempts to open Chrome", async ({}, info) => {

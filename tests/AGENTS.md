@@ -5,7 +5,7 @@
 執行 `npm run test:integration` 可驗證 CLI 輸入、登錄防重、分組與中斷恢復，使用虛構案件、暫存 SQLite 與替身回應。
 
 - [CLI 啟動、輸入與摘要](build.spec.ts)
-- [專用 Chrome 與 Profile](session.spec.ts)
+- [專用 Chrome 工作階段](session.spec.ts)
 - [平台導覽與狀態驗證](portal.spec.ts)
 - [登錄填表與預覽](register-browser.spec.ts)
 - [登錄防重與時段衝突](check-shifts.spec.ts)

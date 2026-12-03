@@ -7,6 +7,6 @@
 | MCP SDK、stdio | 本機宿主啟動同源的業務工具。平台差異集中在 manifest 和啟動設定。SDK 版本在 MCP 階段依相容性驗證。 |
 | SQLite | 以本機交易保存案件、執行狀態與機構設定，供查重、結果核對及後續查詢。驅動在儲存層實作時決定。 |
 
-資料目錄預計採 macOS 的 `~/Library/Application Support/BBGU/` 與 Windows 的 `%LOCALAPPDATA%\BBGU\`。分別存放 `records/` 和 `chrome-profile/`。Setup 初始化，Doctor 檢查相依、Chrome、MCP 與資料權限。安裝與操作手冊之後放入 `docs/`。
+資料目錄預計採 macOS 的 `~/Library/Application Support/BBGU/` 與 Windows 的 `%LOCALAPPDATA%\BBGU\`。其中 `records/` 保留 SQLite。專用 Chrome 使用非持久化工作階段，暫存檔置於專案與安裝包外。Setup 初始化，Doctor 檢查相依、Chrome、MCP 與資料權限。安裝與操作手冊之後放入 `docs/`。
 
 Playwright 採具名的頁面動作，優先使用角色、標籤和文字定位。身分驗證及送件前停點由 Workflow 管理；Codegen 用於開發取樣。各工作流程的設計與驗收見 [OpenSpec](openspec/README.md)。

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { CaseStore, type VerifiedCase } from "../src/records/store";
-import { checkRegistrationWithProfileInUse } from "../src/cli/register";
+import { checkRegistrationWithSessionInUse } from "../src/cli/register";
 import { registrationListEvidence } from "../src/workflows/case-query";
 import { reconcileRegistration } from "../src/workflows/reconcile";
 import { parseRegistration, resolveRegistration, runRegistration } from "../src/workflows/register";
@@ -91,7 +91,7 @@ test("a separate SQLite connection checks an in-flight registration and close or
       recover: id => reconcileRegistration(first, id, search, { markPending: true }),
     });
     const localId = await entered.promise;
-    const busy = await checkRegistrationWithProfileInUse(second, { input: parseRegistration([visit("A", [shifts[2]])]) });
+    const busy = await checkRegistrationWithSessionInUse(second, { input: parseRegistration([visit("A", [shifts[2]])]) });
     expect(busy).toEqual([{ localId, status: "pending_verification" }]);
     let lookedUp = false;
     const [concurrent] = await runRegistration(second, groups, {
