@@ -82,3 +82,18 @@ OpenAI 文件指出權限設定適用於本機沙箱命令，MCP、瀏覽器和 
 Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執行環境權限的情況下，可使用工作階段權限。若兩者對該虛構 SQLite 使用相同的檔案限制，將無法同時滿足終端可讀不可寫及直接 stdio MCP 可寫。桌面能啟動 stdio Plugin 的能力已見於官方文件，個別 MCP 程序的實際寫入權限須另驗。[桌面 stdio Plugin 文件](https://developers.openai.com/plugins/deploy/desktop-only) · [本版 MCP 權限選擇原始碼](https://github.com/openai/codex/blob/rust-v0.171.0-alpha.13.2/codex-rs/codex-mcp/src/mcp/mod.rs#L222-L282)
 
 目前證據不足以改採直接 stdio。若本人同意繼續，最小驗證是另做僅用虛構資料的直接 stdio 探針及臨時 Plugin，在同一桌面工作階段比對兩個程序對同一份 SQLite 的讀寫權限與一般工具對 Profile 測試檔的拒讀結果。權限差異成立後，才驗證桌面提供的人工核准能否綁定指定更新，以及拒絕、取消或重放時的行為。保留現行 socket 試作與 1.1 驗收條件。
+
+### Safe Outputs 桌面可行性實測
+
+在 macOS Codex 本機模式選用 **Ask for approval**，以同一個桌面工作階段、測試 Plugin 和虛構 SQLite 驗證直接 stdio MCP 與逐筆核准。試驗副本置於工作區可寫範圍之外。有效設定仍包含專用 Chrome Profile 的額外拒讀規則。
+
+| 項目 | 桌面實測結果 |
+|---|---|
+| SQLite 與試驗副本 | 一般終端可查詢同一份 SQLite。在交易中直接執行 SQL `UPDATE` 時，SQLite 回傳 `SQLITE_READONLY`（8），班別維持原值。受測 CLI、執行模組、Node.js 與 MCP SDK 依賴以可寫模式開啟時均回傳 `EPERM`。 |
+| 人工核准與讀回 | MCP 查得原班別 09:00–12:00，提出 10:00–13:00，回傳 `pending_approval`。核准前班別維持原值，且沒有執行紀錄。操作者在平台按核准後，BBGU CLI 寫入成功，MCP 讀回同一筆請求的 `applied` 與 10:00–13:00。 |
+| 逐筆核准與拒絕 | MCP 提出另一筆有效變更，平台再次要求核准。操作者拒絕後，CLI 未啟動。MCP 回傳 `no_committed_result`，班別維持 10:00–13:00。 |
+| Profile 檔案隔離 | 在同一桌面工作階段，以工作區外、未套用專用拒讀規則的既有虛構 Profile 作對照。一般終端成功讀到非空的測試標記檔，僅記錄讀取結果。此對照未啟動 Chrome，未使用正式站資料。**Ask for approval 下的 Profile 檔案隔離未通過。** |
+| 非持久化 Chrome 預檢 | 跨平台候選方案以同一可見視窗交接，使用者關閉視窗後結束該次瀏覽工作階段。從 Codex 執行離線診斷時，Chrome 啟動回傳權限錯誤，尚無登入狀態留存結果。待由使用者的 macOS 終端啟動，再用一般工具檢查執行中及關閉後的暫存資料。 |
+| 待驗 | 能保護專用 Chrome Profile 的部署配置，以及核准畫面顯示後改動收件檔時是否會拒絕寫入。 |
+
+本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 依原定順序各自驗收。
