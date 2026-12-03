@@ -44,3 +44,5 @@
   規格依據：[register](specs/register/spec.md)、[platform-packaging](../add-platform-packaging/specs/platform-packaging/spec.md)
   情境驗收：依登錄規格的情境表逐例驗收，包含非熱門機構、私人行程排除、未知縮寫、班別別名與沒有巡迴字樣的接續事件。
   前置工作：[local-interfaces 1.2](../add-local-interfaces/tasks.md)、[local-interfaces 1.3](../add-local-interfaces/tasks.md)。預估範圍：skills/register/SKILL.md、evals/cases.md。
+
+雲端以編譯後的 CLI 和替身頁面驗證跨機構同筆、兩組分開預覽、人工編輯、關窗後核對及重啟時防止重複預填。Register Skill 的文字、圖片與日曆判讀案例已列入情境評估，待宿主載入後執行。

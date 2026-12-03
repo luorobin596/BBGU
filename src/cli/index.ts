@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { openSession, SessionInUseError } from "../browser/session.js";
 import { openSection, sections, type Section } from "../browser/portal.js";
-import { checkRegistrationWithSessionInUse, runRegisterCommand } from "./register.js";
+import { registrationReporter } from "./register.js";
+import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../workflows/register-command.js";
 import { CaseStore } from "../records/store.js";
 import { parseRegistration } from "../workflows/register.js";
 
@@ -108,7 +109,7 @@ async function main() {
     let store: CaseStore | undefined;
     try {
       store = new CaseStore();
-      await runRegisterCommand(context, store, registration, report, failed);
+      await runRegisterCommand(context, store, registration, report, failed, registrationReporter());
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       if (code !== "register_lookup_failed") {

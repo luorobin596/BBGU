@@ -118,7 +118,7 @@ export async function resolveRegistration(groups: RequestedVisit[][], store: Cas
   return output;
 }
 
-type Result = {
+export type RegistrationResult = {
   status: "all_duplicate" | "pending_verification" | "ready_for_review" | "submitted";
   duplicates: Interval[];
   overlaps: Interval[];
@@ -131,12 +131,12 @@ interface RegistrationActions {
   prepare: (visits: Visit[], localId: string) => Promise<void>;
   recover?: (localId: string) => Promise<"pending_verification" | "submitted">;
   review?: () => Promise<void>;
-  report?: (result: Result) => void;
+  report?: (result: RegistrationResult) => void;
   interrupted?: () => boolean;
 }
 
 export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[][], actions: RegistrationActions) {
-  const results: Result[] = [];
+  const results: RegistrationResult[] = [];
   for (const visits of groups) {
     if (actions.interrupted?.()) break;
     const seen = new Set<string>();
@@ -148,7 +148,7 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
       return [{ visit, time, shift }];
     }));
     const intervals = requests.map(request => request.shift);
-    const result: Result = { status: "pending_verification", duplicates: [], overlaps: [], unverified: [] };
+    const result: RegistrationResult = { status: "pending_verification", duplicates: [], overlaps: [], unverified: [] };
     results.push(result);
     const recover = async (existing: string[]) => {
       [result.localId] = existing;

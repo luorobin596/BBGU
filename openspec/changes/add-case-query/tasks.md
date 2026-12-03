@@ -17,3 +17,5 @@
 - [ ] 1.2 提供案件查詢入口。兩入口共用查案且可強制更新；每案只向 Agent 回傳本機案件識別碼、進度與送審日期。 驗證：測快取與平台來源、欄位白名單及錯誤摘要。
   規格依據：[case-query](specs/case-query/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[case-query 1.1](tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/mcp/tools/query.ts、src/cli/index.ts、skills/case-query/SKILL.md、tests/query-output.spec.ts。
+
+雲端替身測試已比對核准快取、指定重查的回傳欄位與來源，以及查詢失敗時的遮蔽結果。實站明細與分頁維持暫緩。

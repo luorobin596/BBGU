@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { CaseStore, type VerifiedCase } from "../src/records/store";
-import { checkRegistrationWithSessionInUse } from "../src/cli/register";
+import { checkRegistrationWithSessionInUse } from "../src/workflows/register-command";
 import { registrationListEvidence } from "../src/workflows/case-query";
 import { reconcileRegistration } from "../src/workflows/reconcile";
 import { parseRegistration, resolveRegistration, runRegistration } from "../src/workflows/register";

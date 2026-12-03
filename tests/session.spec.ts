@@ -10,7 +10,7 @@ const fixture = "https://bbgu.test/";
 const formHtml = '<form><label>案件欄位<input name="case"></label></form>';
 
 async function openFixture(context: BrowserContext) {
-  await context.route(fixture, route => route.fulfill({ contentType: "text/html", body: formHtml }));
+  await context.route(fixture, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: formHtml }));
   const page = context.pages()[0];
   await page.goto(fixture);
   return page;

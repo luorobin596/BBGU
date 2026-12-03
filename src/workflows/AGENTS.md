@@ -4,6 +4,8 @@
 
 - [案件查詢與同步](case-query.ts)
 - [登錄輸入與預查流程](register.ts)
+- [CLI 與 MCP 共用的登錄命令流程](register-command.ts)
+- [核對原登錄案](original-registration.ts)、[撤案與註銷](cancel.ts)、[變更與重申](change.ts)
 - [已報時段比對](check-shifts.ts)
 - [登錄結果核對](reconcile.ts)
 - [案件儲存](../records/AGENTS.md)
