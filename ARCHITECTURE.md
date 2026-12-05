@@ -16,13 +16,14 @@ flowchart TB
         Antigravity["Antigravity CLI／App"]
         OpenAI["Codex CLI／桌面中的 Codex／ChatGPT Desktop"]
         Skills["共用 Skills<br/>登錄、查詢、變更、註銷"]
+        Approval["桌面對話中的 MCP 核准表單"]
         Antigravity --> Skills
         OpenAI --> Skills
     end
 
     subgraph Machine["使用者電腦 · macOS／Windows"]
-        MCP["桌面 MCP stdio 轉接"]
-        Service["獨立 BBGU 服務<br/>具名工具與人工核准"]
+        MCP["本機 stdio MCP<br/>具名工具"]
+        Writer["BBGU 一次性寫入 CLI"]
         CLI["本機 CLI"]
         Workflow["共用 Workflow<br/>業務規則、查重、人工停點、結果核對"]
         Browser["Playwright<br/>工作階段、定位、頁面驗證"]
@@ -35,7 +36,8 @@ flowchart TB
             SQLite[("SQLite<br/>案件、執行紀錄、機構設定")]
         end
 
-        MCP -->|"受控本機通道"| Service --> Workflow
+        MCP --> Workflow
+        MCP -->|"本人核准的指定設定變更"| Writer --> Records
         CLI --> Workflow
         Workflow --> Browser --> Chrome
         Workflow --> Records
@@ -62,7 +64,8 @@ flowchart TB
     User -->|"登入、預覽審核、親自送件"| Chrome
     Skills -->|"具名業務工具"| MCP
     MCP -->|"必要欄位與流程狀態"| Hosts
-    User -->|"獨立核准入口"| Service
+    MCP <-->|"當次請求與核准結果"| Approval
+    User -->|"核對及逐筆核准"| Approval
     SQLite -->|"指定桌面本機模式唯讀"| OpenAI
     Chrome <-->|"網站互動"| Portal
     GoogleBundle -.->|"安裝"| Antigravity

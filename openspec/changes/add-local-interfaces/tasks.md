@@ -2,9 +2,13 @@
 
 ## 1. 實作與驗收
 
-- [ ] 1.1 驗證 BBGU 的 SQLite 寫入限制與瀏覽資料隔離。從載入診斷 Plugin 的同一桌面工作階段查詢虛構 SQLite，確認一般工具可讀但直接寫入遭拒，BBGU 在本人逐筆核准後能更新並由具名工具讀回。用虛構登入、表單與案件資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔和產物。可讀檔案不得含有虛構敏感資料，新工作階段須重新登入。macOS Codex 本機模式先以內建 Ask for approval 驗收，macOS ChatGPT Work 本機模式交付前依交付配置另驗，Windows 桌面 Codex 本機模式於專案完成後以內建 Ask for approval 另驗。沿用現有系統權限，記錄客戶端版本、執行模式、OS、有效權限與逐項結果。各配置通過後才啟用正式站。
+- [ ] 1.1 接入直接 stdio MCP、對話內逐筆核准與 BBGU 一次性寫入 CLI，驗證 SQLite 寫入限制與瀏覽資料隔離。沿用現有系統權限。macOS Codex 本機模式先以內建 Ask for approval 驗收，macOS ChatGPT Work 本機模式交付前依交付配置另驗，Windows 桌面 Codex 本機模式於專案完成後以內建 Ask for approval 另驗。分開記錄命令層與桌面測試、客戶端版本、執行模式、OS、有效權限與逐項結果。各配置通過後才啟用正式站。
+
+  - 同一桌面工作階段載入 Plugin 並由具名工具查詢。一般工具可讀同一份虛構 SQLite，直接寫入 SQLite 及修改 BBGU 實際執行的安裝副本、程式碼和依賴均遭拒。
+  - 同一對話顯示請求識別、機構及前後值。本人核准後，BBGU 執行固定的 CLI，MCP 查回同一筆執行紀錄及新值。另一筆請求須再次核准。核對拒絕、取消、逾時、表單出現後內容變動與重複呼叫的結果。確認逾時或表單失敗後，同一識別碼無法再次取得核准。
+  - 用虛構登入、表單與案件資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔、快取與產物。可讀檔案不得含有虛構敏感資料，新工作階段須重新登入。
   規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
-  前置工作：[portal-browser 1.3](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。預估範圍：tests/permissions.spec.ts、scripts/check-access.ts。
+  前置工作：[portal-browser 1.3](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。變更涵蓋 MCP 核准與 CLI 執行入口、桌面 Plugin 封裝及宿主權限驗證。
 
 - [ ] 1.2 公開受控的 Register MCP 工具。驗證 Schema 並與 CLI 共用 Workflow；stdout 合規、預覽視窗留存、錯誤遮蔽。 驗證：stdio 整合測試與敏感字串檢查。
   規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](../add-register/specs/register/spec.md)
@@ -99,6 +103,20 @@ Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執�
 | Profile 檔案隔離 | 在同一桌面工作階段，以工作區外、未套用專用拒讀規則的既有虛構 Profile 作對照。一般終端成功讀到非空的測試標記檔，僅記錄讀取結果。此對照未啟動 Chrome，未使用正式站資料。**Ask for approval 下的 Profile 檔案隔離未通過。** |
 | 非持久化 Chrome 正常關窗 | 在 macOS 由使用者終端啟動獨立的離線 Google Chrome，以同一個可見視窗模擬登入及核對。重新整理後仍有虛構 Cookie 和網站本機儲存資料。視窗開啟時，Codex 一般終端掃描 134 個瀏覽器暫存檔，未找到測試標記。唯讀查詢 1 個 Cookie 資料庫，未找到虛構 Cookie 資料列。使用者親手關窗後，受測 Profile 暫存目錄已清除，新啟動的無頭測試工作階段也無前一輪的 Cookie 或網站本機儲存資料。 |
 | 非持久化 Chrome 意外中止 | 在 macOS 的離線 Chrome 工作階段確認虛構 Cookie 和網站本機儲存資料存在後，以 `SIGKILL` 結束受測 Chrome 與測試程序。受測 Profile 目錄仍存在。Codex 一般終端掃描 113 個可讀暫存檔，未找到測試標記。唯讀查詢 1 個 Cookie 資料庫，未找到虛構 Cookie 資料列。 |
-| 待驗 | 採用新規格的正式瀏覽器實作，以及虛構敏感表單與案件資料的留存檢查。核准畫面顯示後改動收件檔時是否拒絕寫入也待驗。 |
+| macOS Codex 桌面驗收的工作區檢查 | 以 BBGU 專案為可寫工作區時，既有診斷 Plugin 與一般終端均讀到同一份虛構 SQLite 的班別。一般終端能以可寫模式開啟 SQLite 和 BBGU 寫入程式。檢查僅開啟及關閉檔案，未改動資料。此配置未通過寫入隔離的前置條件。 |
+| macOS Codex 一般終端權限 | 使用者轉交另一個 macOS Codex 本機對話的結果。BBGU 診斷 Plugin 與一般終端的 `sqlite3` 讀取同一份虛構 SQLite，均查得 `10:00–13:00`。直接執行 SQL `UPDATE` 回傳 `SQLITE_READONLY`（8）。以可寫模式開啟三個受測的 BBGU 寫入程式均遭拒。測試後兩個入口讀回相同班別。一般終端權限檢查通過。 |
+| macOS Codex MCP 確認表單 | 使用者轉交唯讀驗收對話的結果。既有 BBGU 診斷 Plugin 的無寫入工具成功顯示 MCP 確認表單。本人按下拒絕後，工具回傳 `confirmation_observed` 與 `decline`。使用者亦回報對話內核准有效。這兩次都是無寫入試驗。 |
+| MCP 確認後寫入的離線預檢 | MCP SDK 在另一份虛構 SQLite 模擬核准、拒絕及取消。固定的 BBGU CLI 拒絕表單出現後遭改動的收件檔。拒絕及取消不改班別與執行紀錄。核准後成功更新，MCP 可查回同一請求的結果。|
+| macOS Codex 對話內核准、寫入和讀回 | 使用者在唯讀驗收對話親手核准一筆虛構班別變更。BBGU 更新班別由 `10:00–13:00` 至 `11:00–14:00`，資料版本為 2。MCP 依同一筆請求讀回 `applied`，再次查詢亦讀回新班別。另由具名 MCP 工具複查已寫入結果。 |
+| macOS Codex 逐筆核准與拒絕 | 使用者回報第二筆虛構變更再次顯示核准表單，按下拒絕後工具回傳 `decline` 與 `not_applied`。具名 MCP 工具複查該筆請求為 `no_committed_result`，班別維持 `11:00–14:00`。 |
+| macOS Codex 收件檔改動試驗 | 使用者確認先看到原提案 `12:00–15:00` 的核准表單。收件檔改為 `12:30–15:00` 且改動已確認後，使用者才按核准。MCP 複查該請求為 `applied`，班別為 `12:30–15:00`。**核准內容綁定未通過。** |
+| 重測基準 | 依使用者指示恢復改動前的診斷 Plugin，先用原版重測表單顯示、改檔與本人核准的順序。提案摘要修正的離線結果不計入本輪桌面驗收。 |
+| 原版收件檔改動重測 | 使用者確認原表單顯示 `13:00–16:00` 後，收件檔改為 `13:30–16:00`。首次呼叫約 60 秒後以 `ELICITATION_REQUEST_FAILED` 結束。唯讀對話隨後以同一請求重試，MCP 讀回 `applied` 與 `13:30–16:00`。**確認重試可重新讀取改過的收件檔。** 本輪原表單已逾時，其內容綁定結果仍未驗證。 |
+| 原版單次表單重測 | 本人確認表單顯示 `14:00–17:00`，但在收件檔改動前，該次呼叫已回傳 `ELICITATION_REQUEST_FAILED`。驗收對話依指示停止。MCP 複查該請求為 `no_committed_result`，班別維持 `13:30–16:00`。本輪未完成改檔條件。 |
+| 原版核准內容綁定通過 | 使用者確認原表單顯示 `14:00–17:00`。改動前後均確認同一次表單呼叫仍在等待核准。收件檔改為 `14:30–17:00` 後，使用者在原表單核准，BBGU 回傳 `COMMAND_REQUEST_MISMATCH`，且未重試。MCP 複查該筆請求為 `no_committed_result`，班別維持 `13:30–16:00`。 |
+| 新版 BBGU Chrome 開窗及正常關窗 | 以新版 BBGU 的瀏覽器工作階段啟動 macOS 可見 Chrome，離線注入虛構案號、機構、班別、Cookie、網站儲存及快取。開窗時由 Codex 一般終端檢查 134 個可讀暫存檔、1 個 Cookie 資料庫和測試輸出，未找到測試標記。本人關窗後受測 Profile 目錄已清除，新啟動工作階段的表單、儲存狀態及 Cookie 均為空。 |
+| 新版 BBGU Chrome 意外中止 | 以新版 BBGU 瀏覽器實作啟動專用 Chrome，離線注入虛構案件欄位、Cookie、網站儲存及快取。確認測試資料已載入後，以 `SIGKILL` 結束受測 Chrome 與控制程序。受測 Profile 仍在。Codex 普通終端掃描 112 個可讀暫存檔、1 個 Cookie 資料庫及測試輸出，未找到虛構資料標記或虛構 Cookie 資料列。 |
+| 新版 BBGU Chrome 意外中止後重開 | 沿用同一次意外中止試驗的鎖與暫存目錄成功啟動新工作階段。虛構表單、Cookie、網站儲存及快取均為空。再掃描 112 個可讀暫存檔、1 個 Cookie 資料庫及測試輸出，未找到虛構資料標記或虛構 Cookie 資料列。 |
+| macOS Codex 本機可行性結果 | 受測唯讀桌面配置通過一般終端的 SQLite 權限、MCP 表單核准後寫入讀回、逐筆拒絕、同一表單內的核准內容綁定，以及新版 BBGU 瀏覽資料留存測試。[正式規格](specs/local-interfaces/spec.md)已納入對話內核准，並要求逾時後停止同一請求。待接入交付套件並重驗。macOS ChatGPT Work 與 Windows 依原定順序另驗。 |
 
 本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 依原定順序各自驗收。
