@@ -44,7 +44,7 @@
 | macOS ChatGPT Work 本機模式 | 交付前以同一唯讀條件另行核對桌面來源、Plugin 載入、具名工具呼叫及該工作階段的權限。先前的桌面自動化工具拒絕存取 ChatGPT App。 | 待測。 |
 | Windows ChatGPT Desktop 的 Codex 本機模式 | 全部專案完成後，在指定的另一台電腦依同一唯讀條件驗收，並記錄實際版本、執行模式與權限。 | 待測。 |
 
-診斷入口由 [stdio 轉接程序](../../../src/mcp/diagnostics.ts) 與 [獨立服務](../../../src/mcp/diagnostic-service.ts) 組成。服務在指定目錄內建立一份新的虛構資料庫，轉接程序只接收 socket 路徑。可用 `npm test -- tests/permissions.spec.ts` 重跑 stdio 驗證。宿主驗收時由人工核對資料庫與 Profile 所在位置及宿主權限。
+早期診斷入口由 [stdio 轉接程序](../../../src/mcp/diagnostics.ts) 與 [獨立服務](../../../src/mcp/diagnostic-service.ts) 組成。服務在指定目錄內建立虛構資料庫，轉接程序只接收 socket 路徑。當時的測試可從 Git `5b613b3` 查閱。宿主驗收時由人工核對資料庫與 Profile 所在位置及宿主權限。
 
 這次 Codex 預檢配置僅供離線測試。各配置須各自通過，才可用於 Agent 正式站工作流。
 
@@ -120,3 +120,11 @@ Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執�
 | macOS Codex 本機可行性結果 | 受測唯讀桌面配置通過一般終端的 SQLite 權限、MCP 表單核准後寫入讀回、逐筆拒絕、同一表單內的核准內容綁定，以及新版 BBGU 瀏覽資料留存測試。[正式規格](specs/local-interfaces/spec.md)已納入對話內核准，並要求逾時後停止同一請求。待接入交付套件並重驗。macOS ChatGPT Work 與 Windows 依原定順序另驗。 |
 
 本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 依原定順序各自驗收。
+
+### 交付診斷版離線驗證
+
+- 直接 stdio MCP 與一次性 CLI 已接入診斷封裝，沿用 `bbgu-safe-output-probe` 的 Plugin 名稱。寫入只使用獨立建立的虛構 SQLite。
+- `npm test -- tests/desktop-approval.spec.ts` 的 4 項測試通過。涵蓋逐筆核准、拒絕與取消、內容不符、版本異動、回滾、同筆結果讀回，以及表單逾時後重啟 MCP 仍不能重開該筆請求。測試經封裝產生的 MCP 設定啟動編譯後的入口，表單回覆由 SDK 客戶端模擬。
+- 診斷套件 0.2.0 已在專案內離線安裝鎖定的執行期依賴。MCP SDK 從套件外依 manifest 啟動，列出 4 項工具，讀回 `DEMO-001` 的初始班別 `09:00–12:00`。
+- 本機 `npm run test:integration` 24 項通過。移除舊測試前，一般沙箱下完整測試 49 項通過、13 項失敗、3 項跳過。失敗項目涉及 Chromium 啟動、使用瀏覽器的流程測試及舊 Unix socket 診斷。未執行沙箱外重跑。現行測試已移除舊 Unix socket 診斷，瀏覽器回歸仍保留。
+- 待在 macOS Codex 的 **Ask for approval** 配置重跑交付診斷版，確認一般工具的有效權限、本人在同一對話逐筆核准，以及 Chrome 留存項目。完成後按既定順序驗收其他宿主。

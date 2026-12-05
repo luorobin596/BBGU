@@ -6,3 +6,4 @@
 - [現有 npm 指令](../package.json)
 
 - [封裝前檢查](package-preflight.mjs)。建置後執行 `node scripts/package-preflight.mjs <新目錄>` 可產生離線驗證用內容。
+- [桌面診斷封裝](package-preflight.mjs)。建置後以 `node dist/cli/diagnostic-write.js --init <全新虛構資料目錄>` 建立測試資料，資料目錄須使用絕對路徑。執行 `node scripts/package-preflight.mjs --desktop-diagnostics <新套件目錄> <虛構資料目錄>`，再於套件內的 `payload` 安裝鎖定的執行期依賴。桌面隔離驗收使用一般工具無法寫入的安裝副本與資料目錄，並沿用 `bbgu-safe-output-probe` 的 Plugin 名稱。

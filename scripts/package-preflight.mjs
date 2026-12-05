@@ -1,9 +1,10 @@
-import { copyFile, mkdir, readdir, readFile } from "node:fs/promises";
-import { dirname, join, relative } from "node:path";
+import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const skills = ["register", "case-query", "cancel", "change"];
+const desktopDiagnosticName = "bbgu-safe-output-probe";
 
 export async function stagePackagePayload(destination, source = root) {
   const manifest = JSON.parse(await readFile(join(source, "platforms", "openai", "plugin.json"), "utf8"));
@@ -28,13 +29,51 @@ export async function stagePackagePayload(destination, source = root) {
   }
 }
 
+export async function stageDesktopDiagnostics(destination, fixture) {
+  const fixtureRoot = await realpath(fixture);
+  const target = resolve(destination);
+  const installRoot = join(await realpath(dirname(target)), basename(target));
+  const relativeToFixture = relative(fixtureRoot, installRoot);
+  if (!isAbsolute(relativeToFixture) && relativeToFixture !== ".." && !relativeToFixture.startsWith(`..${sep}`)) {
+    throw Error("fixture_contains_package");
+  }
+  await mkdir(installRoot);
+  const payload = join(installRoot, "payload");
+  await stagePackagePayload(payload);
+  await mkdir(join(installRoot, ".codex-plugin"));
+  const files = [
+    [".codex-plugin/plugin.json", {
+      name: desktopDiagnosticName,
+      version: "0.2.0",
+      description: "BBGU 離線診斷，使用虛構班別驗收桌面逐筆核准及 SQLite 寫入。",
+      mcpServers: "./.mcp.json",
+    }],
+    [".mcp.json", {
+      mcpServers: {
+        [desktopDiagnosticName]: {
+          command: process.execPath,
+          args: [join(payload, "dist", "mcp", "desktop-diagnostics.js"), fixtureRoot],
+        },
+      },
+    }],
+  ];
+  for (const [path, manifest] of files) {
+    await writeFile(join(installRoot, path), JSON.stringify(manifest, null, 2) + "\n", { flag: "wx" });
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv.length !== 3) {
-    process.stderr.write("Usage: node scripts/package-preflight.mjs <new-directory>\n");
+  const [command, destination, fixture, ...extra] = process.argv.slice(2);
+  if (!command || extra.length || (command === "--desktop-diagnostics" ? !destination || !fixture : destination !== undefined)) {
+    process.stderr.write(
+      "Usage: node scripts/package-preflight.mjs <new-directory>\n" +
+      "       node scripts/package-preflight.mjs --desktop-diagnostics <new-package-directory> <fixture-directory>\n",
+    );
     process.exitCode = 2;
   } else {
     try {
-      await stagePackagePayload(process.argv[2]);
+      if (command === "--desktop-diagnostics") await stageDesktopDiagnostics(destination, fixture);
+      else await stagePackagePayload(command);
     } catch {
       process.stderr.write("BBGU_PACKAGE_PREFLIGHT_FAILED\n");
       process.exitCode = 1;
