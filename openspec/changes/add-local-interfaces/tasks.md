@@ -2,7 +2,7 @@
 
 ## 1. 實作與驗收
 
-- [ ] 1.1 接入直接 stdio MCP、對話內逐筆核准與 BBGU 一次性寫入 CLI，驗證 SQLite 寫入限制與瀏覽資料隔離。沿用現有系統權限。macOS Codex 本機模式先以內建 Ask for approval 驗收，macOS ChatGPT Work 本機模式交付前依交付配置另驗，Windows 桌面 Codex 本機模式於專案完成後以內建 Ask for approval 另驗。分開記錄命令層與桌面測試、客戶端版本、執行模式、OS、有效權限與逐項結果。各配置通過後才啟用正式站。
+- [x] 1.1 接入直接 stdio MCP、對話內逐筆核准與 BBGU 一次性寫入 CLI，驗證 SQLite 寫入限制與瀏覽資料隔離。沿用現有系統權限。本項先完成 macOS Codex 本機模式的內建 Ask for approval 驗收。macOS ChatGPT Work 本機模式及 Windows 桌面 Codex 本機模式於專案完成後另驗。Windows 使用內建 Ask for approval。分開記錄命令層與桌面測試、客戶端版本、執行模式、OS、有效權限與逐項結果。各配置通過後才啟用正式站。
 
   - 同一桌面工作階段載入 Plugin 並由具名工具查詢。一般工具可讀同一份虛構 SQLite，直接寫入 SQLite 及修改 BBGU 實際執行的安裝副本、程式碼和依賴均遭拒。
   - 同一對話顯示請求識別、機構及前後值。本人核准後，BBGU 執行固定的 CLI，MCP 查回同一筆執行紀錄及新值。另一筆請求須再次核准。核對拒絕、取消、逾時、表單出現後內容變動與重複呼叫的結果。確認逾時或表單失敗後，同一識別碼無法再次取得核准。
@@ -28,7 +28,7 @@
 
 舊試作的 Profile 目錄拒讀結果保留供比對。現行驗收依本工作清單 1.1 的瀏覽資料留存條件。
 
-2026-12-01，macOS 26.6.2（25G83），Node.js 24.22.1。已確認本機 ChatGPT Desktop 版本為 26.1120.50957（30866）。依指定順序，先測同一台 Mac 的 Codex 本機模式，交付前另測 macOS 的 ChatGPT Work 本機模式。Windows 在整個專案完成後另行驗收。
+2026-12-01，macOS 26.6.2（25G83），Node.js 24.22.1。已確認本機 ChatGPT Desktop 版本為 26.1120.50957（30866）。先測同一台 Mac 的 Codex 本機模式。macOS ChatGPT Work 與 Windows 依現行時程於專案完成後另驗。
 
 | 項目 | 執行模式與權限配置 | 結果 |
 |---|---|---|
@@ -41,7 +41,7 @@
 | macOS Codex 桌面工作階段的專用 Chrome 預檢 | 使用 BBGU 的 `openSession` 開啟 Chrome 158.0.8127.37 的可見離線測試頁，使用工作區外新建的虛構 Profile。以此對話的預設終端權限嘗試讀取測試 Profile，僅記錄存取結果。 | **Profile 檔案隔離未通過。** 終端可讀測試標記檔及 Chrome 產生的 `Local State` 和 `Default/Preferences`。先前的 Computer Use 視窗探測未操作任何頁面，視窗控制已移出驗收範圍。 |
 | macOS Codex 只拒絕 Chrome Profile 的命令層預檢 | 使用隨附 Codex 的 Seatbelt 沙箱，在臨時 `bbgu-profile-check` 設定中只對虛構 Chrome Profile 目錄套用 `deny`，用同一份基準 SQLite 比對。 | 專用 Profile 標記檔讀取被拒，SQLite 可讀且可寫開啟被拒。這個命令層設定尚未在桌面工作階段啟用。 |
 | macOS Codex 桌面選取 Plugin 後的查詢 | 使用者在本機對話選取 `BBGU 離線診斷` 並要求查詢虛構機構 `DEMO-001`。該對話有效權限是 `:workspace`。 | 對話未列出具名查詢工具，未取得桌面 MCP 查詢結果。用這版 Codex 的 `:workspace` Seatbelt 重跑已安裝的 stdio 啟動命令，程序回傳 `BBGU_DIAGNOSTIC_START_FAILED`。同一沙箱下的獨立探測確認在工作區外建立虛構資料目錄時，`mkdtemp` 回傳 `EPERM`。已重現命令層阻擋，桌面實際啟動路徑仍無可觀察結果。 |
-| macOS ChatGPT Work 本機模式 | 交付前以同一唯讀條件另行核對桌面來源、Plugin 載入、具名工具呼叫及該工作階段的權限。先前的桌面自動化工具拒絕存取 ChatGPT App。 | 待測。 |
+| macOS ChatGPT Work 本機模式 | 專案完成後以同一唯讀條件另行核對桌面來源、Plugin 載入、具名工具呼叫及該工作階段的權限。先前的桌面自動化工具拒絕存取 ChatGPT App。 | 待測。 |
 | Windows ChatGPT Desktop 的 Codex 本機模式 | 全部專案完成後，在指定的另一台電腦依同一唯讀條件驗收，並記錄實際版本、執行模式與權限。 | 待測。 |
 
 早期診斷入口由 [stdio 轉接程序](../../../src/mcp/diagnostics.ts) 與 [獨立服務](../../../src/mcp/diagnostic-service.ts) 組成。服務在指定目錄內建立虛構資料庫，轉接程序只接收 socket 路徑。當時的測試可從 Git `5b613b3` 查閱。宿主驗收時由人工核對資料庫與 Profile 所在位置及宿主權限。
@@ -117,9 +117,9 @@ Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執�
 | 新版 BBGU Chrome 開窗及正常關窗 | 以新版 BBGU 的瀏覽器工作階段啟動 macOS 可見 Chrome，離線注入虛構案號、機構、班別、Cookie、網站儲存及快取。開窗時由 Codex 一般終端檢查 134 個可讀暫存檔、1 個 Cookie 資料庫和測試輸出，未找到測試標記。本人關窗後受測 Profile 目錄已清除，新啟動工作階段的表單、儲存狀態及 Cookie 均為空。 |
 | 新版 BBGU Chrome 意外中止 | 以新版 BBGU 瀏覽器實作啟動專用 Chrome，離線注入虛構案件欄位、Cookie、網站儲存及快取。確認測試資料已載入後，以 `SIGKILL` 結束受測 Chrome 與控制程序。受測 Profile 仍在。Codex 普通終端掃描 112 個可讀暫存檔、1 個 Cookie 資料庫及測試輸出，未找到虛構資料標記或虛構 Cookie 資料列。 |
 | 新版 BBGU Chrome 意外中止後重開 | 沿用同一次意外中止試驗的鎖與暫存目錄成功啟動新工作階段。虛構表單、Cookie、網站儲存及快取均為空。再掃描 112 個可讀暫存檔、1 個 Cookie 資料庫及測試輸出，未找到虛構資料標記或虛構 Cookie 資料列。 |
-| macOS Codex 本機可行性結果 | 受測唯讀桌面配置通過一般終端的 SQLite 權限、MCP 表單核准後寫入讀回、逐筆拒絕、同一表單內的核准內容綁定，以及新版 BBGU 瀏覽資料留存測試。[正式規格](specs/local-interfaces/spec.md)已納入對話內核准，並要求逾時後停止同一請求。待接入交付套件並重驗。macOS ChatGPT Work 與 Windows 依原定順序另驗。 |
+| macOS Codex 本機可行性結果 | 受測唯讀桌面配置通過一般終端的 SQLite 權限、MCP 表單核准後寫入讀回、逐筆拒絕、同一表單內的核准內容綁定，以及新版 BBGU 瀏覽資料留存測試。[正式規格](specs/local-interfaces/spec.md)已納入對話內核准，並要求逾時後停止同一請求。待接入交付套件並重驗。macOS ChatGPT Work 與 Windows 在專案完成後另驗。 |
 
-本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 依原定順序各自驗收。
+本次驗證涵蓋虛構班別的受控更新流程，OpenSpec 1.1 仍待驗。macOS ChatGPT Work 與 Windows 在專案完成後各自驗收。
 
 ### 交付診斷版離線驗證
 
@@ -127,4 +127,31 @@ Codex 0.171.0-alpha.13.2 的原始碼顯示，本機 Plugin 在沒有獨立執�
 - `npm test -- tests/desktop-approval.spec.ts` 的 4 項測試通過。涵蓋逐筆核准、拒絕與取消、內容不符、版本異動、回滾、同筆結果讀回，以及表單逾時後重啟 MCP 仍不能重開該筆請求。測試經封裝產生的 MCP 設定啟動編譯後的入口，表單回覆由 SDK 客戶端模擬。
 - 診斷套件 0.2.0 已在專案內離線安裝鎖定的執行期依賴。MCP SDK 從套件外依 manifest 啟動，列出 4 項工具，讀回 `DEMO-001` 的初始班別 `09:00–12:00`。
 - 本機 `npm run test:integration` 24 項通過。移除舊測試前，一般沙箱下完整測試 49 項通過、13 項失敗、3 項跳過。失敗項目涉及 Chromium 啟動、使用瀏覽器的流程測試及舊 Unix socket 診斷。未執行沙箱外重跑。現行測試已移除舊 Unix socket 診斷，瀏覽器回歸仍保留。
-- 待在 macOS Codex 的 **Ask for approval** 配置重跑交付診斷版，確認一般工具的有效權限、本人在同一對話逐筆核准，以及 Chrome 留存項目。完成後按既定順序驗收其他宿主。
+- 待在 macOS Codex 的 **Ask for approval** 配置重跑交付診斷版，確認一般工具的有效權限、本人在同一對話逐筆核准，以及 Chrome 留存項目。macOS ChatGPT Work 與 Windows 在專案完成後各自驗收。
+
+### macOS Codex 桌面驗收前檢查
+
+- 從提交版重建後，診斷與封裝的 7 項離線測試通過。沿用原本的 Plugin 識別與本機來源，已安裝 0.2.0。用安裝後的 MCP 設定從命令層啟動，列出 4 項工具並查得虛構機構 `DEMO-001` 的 `09:00–12:00`。
+- 舊探針的虛構 SQLite 缺少新版的核准請求表。專案內已有相容的 0.2.0 虛構 SQLite。目前對話能以寫入模式開啟這兩個檔案，檢查沒有改寫資料。工作區外的部署未執行。若另一個目標桌面對話能證明一般工具無法寫入現有新版虛構庫及安裝副本，便可沿用該虛構庫。
+- 延續早期試作以專案外對話驗收的方式。新版安裝沿用既有相容的虛構 SQLite。在不將 BBGU 專案加入可寫範圍的 macOS Codex 本機對話，先檢查 **Ask for approval** 下的實際權限，再驗證桌面工具、人工核准及瀏覽資料留存。
+
+### macOS Codex 0.2.0 桌面實測
+
+2026-12-06，macOS 26.6.2（25G83）、ChatGPT Desktop 26.1120.50957（30866）、Node.js 24.22.1、Google Chrome 158.0.8127.108。使用者確認專案外的 Codex 本機對話沿用內建 **Ask for approval**，BBGU 專案未納入該對話的可寫範圍。MCP 呼叫及一般終端權限在該對話驗證。Chrome 測試由本人透過 macOS 終端機啟動，開窗及強制中止後的產物由該 Codex 對話以一般權限掃描。
+
+| 項目 | 實測結果 |
+|---|---|
+| 桌面載入與查詢 | 載入 0.2.0 的四項 MCP 工具。具名 MCP 查詢與一般終端的 `sqlite3` 從同一份虛構 SQLite 讀到 `DEMO-001` 的 `09:00–12:00`，版本為 0。 |
+| 一般終端直接寫入 SQLite | 在回滾交易內嘗試 SQL `UPDATE`，回傳 `SQLITE_READONLY`（8）。測試前後資料庫的 SHA-256 相同，MCP 複查仍為原班別及版本。 |
+| 執行副本寫入限制 | Node.js 執行檔、MCP 和寫入入口、25 個編譯檔及 3,708 個依賴檔的可寫開啟均回傳 `EPERM`。 |
+| 本人核准與讀回 | 本人核准前，`DEMO-001` 保持 `09:00–12:00`、版本 0，同一筆請求查回 `no_committed_result`。本人在對話表單核准後，具名 MCP 依同一筆識別碼查回 `applied`，班別重新查詢為 `10:00–13:00`、版本 1。 |
+| 逐筆核准、拒絕及取消 | 兩筆新請求各自顯示表單。本人拒絕及取消分別回傳 `declined` 與 `cancelled`。兩筆皆查回 `no_committed_result`，班別維持 `10:00–13:00`、版本 1。取消後的首次複查由 Codex 的工具呼叫確認攔下，重新查詢後成功核對。 |
+| 表單逾時與同筆重複呼叫 | 第三筆新請求回傳 `confirmation_timeout`。以相同識別碼再呼叫一次，回傳 `request_closed`，未再顯示表單。查回 `no_committed_result`，班別仍為 `10:00–13:00`、版本 1。 |
+| 已提交請求的重複呼叫 | 再次呼叫原已核准的請求，回傳 `request_closed`，未再顯示表單。MCP 仍查得同一筆為 `applied`，班別為 `10:00–13:00`、版本 1。 |
+| 表單顯示後的請求內容變動 | 原表單顯示 `11:00–14:00` 後，受測虛構收件檔的開始時間改為 `11:30`。原呼叫回傳 `not_applied`（`request_mismatch`），未重試。唯讀複查 SQLite 無該筆提交，班別維持 `10:00–13:00`、版本 1。 |
+| 專用 Chrome 開窗期間 | 使用 0.2.0 診斷套件隨附的 BBGU Chrome 工作階段程式。離線預覽已載入虛構憑證、表單及網站工作階段。專案外對話的一般終端檢查 134 個可讀暫存檔和 1 個 Cookie 資料庫。受測檔案與紀錄未找到虛構標記，資料庫未找到虛構 Cookie 資料列。 |
+| 專用 Chrome 正常關窗後重開 | 本人關窗後，測試程序以同一鎖重新啟動。表單、Cookie、網站儲存及快取均為空。關窗後的唯讀掃描確認暫存 Profile 已清除，測試紀錄無虛構標記。 |
+| 專用 Chrome 強制中止後掃描 | 受測 Chrome 與測試程序以 `SIGKILL` 中止後，仍有 1 個暫存 Profile。專案外對話的一般終端檢查 112 個可讀暫存檔和 1 個 Cookie 資料庫。受測檔案與紀錄未找到虛構標記，資料庫未找到虛構 Cookie 資料列。 |
+| 專用 Chrome 強制中止後重開 | 沿用同一測試鎖及暫存目錄重新啟動。表單、Cookie、網站儲存及快取均為空。重開後複查 112 個可讀暫存檔與 1 個 Cookie 資料庫，未找到虛構標記或虛構 Cookie 資料列。 |
+
+macOS Codex 本機 **Ask for approval** 配置完成 1.1 的虛構資料驗收。macOS ChatGPT Work 本機模式與 Windows 桌面 Codex 本機模式於專案完成後各自驗收。

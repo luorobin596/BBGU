@@ -27,4 +27,4 @@ CLI 與 stdio MCP 共用業務 Workflow。暴露四類高階業務操作及命�
 人工交接回傳 ready_for_review 與不含敏感資訊的執行識別；本機程序持有瀏覽器到本人結束或交接中斷。避免 MCP 呼叫返回時提早關窗。stdout 僅作協議傳輸；錯誤及診斷只輸出允許欄位。上游錯誤不得直接透傳。
 驗收時比對 CLI 與 MCP 的案件狀態，確認非法參數不操作網站，並檢查成功、逾時、例外與日誌是否洩漏測試標記。具名查詢僅回傳允許欄位，具名更新需本人明示確認且限已核對目標。一般工具須無法直接寫入 SQLite。瀏覽資料以[共用 Chrome 工作階段](../add-portal-browser/specs/portal-browser/spec.md)的非持久化與敏感資料留存條件驗收。
 
-macOS Codex 本機模式先用內建 Ask for approval 驗收，沿用現有系統權限，並保留唯讀配置的可行性結果和舊 Profile 拒讀試驗結果供比對。在載入診斷 Plugin 的同一工作階段，用同一份虛構 SQLite 驗證一般工具直接讀取、直接寫入遭拒、本人逐筆核准、更新讀回及失效請求的處理。另以虛構資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔、快取與產物。macOS ChatGPT Work 本機模式於交付前依交付配置獨立重跑。Windows 桌面 Codex 本機模式在專案完成後以內建 Ask for approval 另測。
+macOS Codex 本機模式先用內建 Ask for approval 驗收，沿用現有系統權限，並保留唯讀配置的可行性結果和舊 Profile 拒讀試驗結果供比對。在載入診斷 Plugin 的同一工作階段，用同一份虛構 SQLite 驗證一般工具直接讀取、直接寫入遭拒、本人逐筆核准、更新讀回及失效請求的處理。另以虛構資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔、快取與產物。專案完成後，依各自的交付配置另行驗收 macOS ChatGPT Work 本機模式與 Windows 桌面 Codex 本機模式。Windows 使用內建 Ask for approval。
