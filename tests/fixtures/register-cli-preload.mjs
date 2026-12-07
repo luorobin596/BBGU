@@ -43,11 +43,12 @@ const queryPage = `
   </script>`;
 
 const launch = chromium.launch.bind(chromium);
+const visiblePreview = process.env.BBGU_TEST_VISIBLE_REGISTER === "1";
 chromium.launch = async options => {
-  const browser = await launch({ ...options, channel: "chromium", headless: true });
+  const browser = await launch(visiblePreview ? options : { ...options, channel: "chromium", headless: true });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async options => {
-    const context = await newContext(options);
+    const context = await newContext(visiblePreview ? { ...options, serviceWorkers: "block" } : options);
     const actions = [];
     await context.exposeBinding("fixtureAction", (_, event) => actions.push(event));
     await context.route("**/*", route => {
@@ -55,7 +56,8 @@ chromium.launch = async options => {
       const body = pages.get(route.request().url());
       if (body === undefined) return route.abort();
       if (route.request().url() === registerUrl) actions.push("prepare");
-      return route.fulfill({ body, contentType: "text/html; charset=utf-8" });
+      const title = visiblePreview ? "<title>BBGU Register 離線驗收</title>" : "";
+      return route.fulfill({ body: title + body, contentType: "text/html; charset=utf-8" });
     });
     const receive = async message => {
       try {
