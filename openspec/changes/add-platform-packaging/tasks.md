@@ -9,7 +9,7 @@
 - [ ] 1.2 Setup 與 Doctor。兩系統可檢查相依、Chrome、MCP 與目錄權限；再次初始化保留原資料。 驗證：乾淨環境與不同工作目錄執行 npm run setup、npm run doctor。
   規格依據：[platform-packaging](specs/platform-packaging/spec.md)
   情境驗收：在缺正式執行相依的環境驗證 Setup 可補齊並重跑，Doctor 可明確診斷。
-  前置工作：[portal-browser 1.2](../add-portal-browser/tasks.md)、[local-interfaces 1.1](../add-local-interfaces/tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：scripts/setup.ts、scripts/doctor.ts、package.json、tests/setup.spec.ts。
+  前置工作：[portal-browser 1.2](../archive/2026-12-07-add-portal-browser/tasks.md)、[local-interfaces 1.1](../add-local-interfaces/tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：scripts/setup.ts、scripts/doctor.ts、package.json、tests/setup.spec.ts。
 
 - [ ] 1.3 雙套件私下打包。兩套件含同源四份 Skill 與 MCP、可定位資源；正式包排除開發錄製及敏感檔。 驗證：npm run package；驗 OpenAI Schema 與 agy plugin validate --strict。
   規格依據：[platform-packaging](specs/platform-packaging/spec.md)

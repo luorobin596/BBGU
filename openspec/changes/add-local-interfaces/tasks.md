@@ -7,20 +7,26 @@
   - 同一桌面工作階段載入 Plugin 並由具名工具查詢。一般工具可讀同一份虛構 SQLite，直接寫入 SQLite 及修改 BBGU 實際執行的安裝副本、程式碼和依賴均遭拒。
   - 同一對話顯示請求識別、機構及前後值。本人核准後，BBGU 執行固定的 CLI，MCP 查回同一筆執行紀錄及新值。另一筆請求須再次核准。核對拒絕、取消、逾時、表單出現後內容變動與重複呼叫的結果。確認逾時或表單失敗後，同一識別碼無法再次取得核准。
   - 用虛構登入、表單與案件資料檢查 Chrome 執行中、本人關窗及意外中止後的暫存檔、快取與產物。可讀檔案不得含有虛構敏感資料，新工作階段須重新登入。
-  規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
-  前置工作：[portal-browser 1.3](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。變更涵蓋 MCP 核准與 CLI 執行入口、桌面 Plugin 封裝及宿主權限驗證。
+  規格依據：[local-records](../../specs/local-records/spec.md)、[portal-browser](../../specs/portal-browser/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
+  前置工作：[portal-browser 1.3](../archive/2026-12-07-add-portal-browser/tasks.md)、[local-records 1.1](../archive/2026-12-07-add-local-records/tasks.md)。變更涵蓋 MCP 核准與 CLI 執行入口、桌面 Plugin 封裝及宿主權限驗證。
 
 - [ ] 1.2 公開受控的 Register MCP 工具。驗證 Schema 並與 CLI 共用 Workflow；stdout 合規、預覽視窗留存、錯誤遮蔽。 驗證：stdio 整合測試與敏感字串檢查。
-  規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](../add-register/specs/register/spec.md)
+  規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../../specs/portal-browser/spec.md)、[register](../add-register/specs/register/spec.md)
   前置工作：[register 1.5](../add-register/tasks.md)。預估範圍：src/mcp/server.ts、src/mcp/tools/register.ts、tests/mcp-register.spec.ts。
 
   雲端 stdio 整合已驗證具名 Register 工具、輸入 Schema、遮蔽結果、預覽留存及重入防重。標準入口在宿主未驗收時回傳 `host_unverified`。
 
-  macOS 重新驗證具名工具、輸入 Schema 與 `host_unverified`，並用虛構上游例外驗證 stdio 回覆與診斷遮蔽。含核對與回填的離線測試共 10 項通過。一般沙箱下的 Chromium 預覽整合未通過，尚未在沙箱外重跑。前置工作 `add-register` 1.5 仍待本人回測已送審案件的最終時段補記。
+  macOS 重新驗證具名工具、輸入 Schema 與 `host_unverified`，並用虛構上游例外驗證 stdio 回覆與診斷遮蔽。含核對與回填的離線測試共 10 項通過。一般沙箱下的 Chromium 預覽整合未通過，改在雲端驗證。
+
+  2026-12-07 Codex Cloud 使用提交 `7e1d325c2ee6b21a22a015de397b70eb7416e178` 與 Node.js 24.22.3。離線安裝及建置成功。`npm test -- tests/mcp-register.spec.ts tests/register-cli.spec.ts tests/reconcile.spec.ts` 共 12 項通過、0 失敗，OpenSpec 嚴格驗證通過。Playwright 指定 Chromium 下載遭雲端拒絕（HTTP 403），改用系統 Chromium 156.0.8078.79。
+
+  替身頁面確認 MCP 回傳 `ready_for_review` 與本機識別碼，保留同一預覽。重複呼叫回傳同一識別碼及 `pending_verification`。CLI 可跨機構同筆及分組預覽，預覽可人工編輯，關窗重跑先核對。虛構上游錯誤只回傳 `failed`，工具回覆與 stderr 無原始錯誤或測試標記。核對與回填 8 項通過，涵蓋重啟、保留原預填與班別，以及證據不足或矛盾時拒絕補記。
+
+  前置工作 [登錄 1.5](../add-register/tasks.md) 已記錄本人完成本機補記。雲端測試全程使用虛構資料，標準入口仍回傳 `host_unverified`。待接入已驗收的 macOS Codex 本機配置並驗證桌面呼叫。
 
 - [ ] 1.3 提供具名設定查詢與寫入工具。查詢及更新限已確認機構或班別，驗證欄位白名單。 驗證：測錯誤輸入與授權寫入；別名重查可讀回。
-  規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
-  前置工作：[local-interfaces 1.1](tasks.md)、[local-records 1.2](../add-local-records/tasks.md)、[local-interfaces 1.2](tasks.md)。預估範圍：src/mcp/tools/settings.ts、src/mcp/server.ts、tests/settings.spec.ts。
+  規格依據：[local-records](../../specs/local-records/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
+  前置工作：[local-interfaces 1.1](tasks.md)、[local-records 1.2](../archive/2026-12-07-add-local-records/tasks.md)、[local-interfaces 1.2](tasks.md)。預估範圍：src/mcp/tools/settings.ts、src/mcp/server.ts、tests/settings.spec.ts。
 
 - [ ] 1.4 補齊共用入口註冊。四個 workflow 可由 CLI 與 MCP 到達，所有不可逆操作由本人完成。 驗證：列舉工具並比較兩入口合法與非法輸入結果。
   規格依據：[local-interfaces](specs/local-interfaces/spec.md)
