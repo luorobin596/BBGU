@@ -2,8 +2,9 @@ import { expect, test } from "@playwright/test";
 import { CaseStore, type VerifiedCase } from "../src/records/store";
 import { checkRegistrationWithSessionInUse } from "../src/workflows/register-command";
 import { registrationListEvidence } from "../src/workflows/case-query";
-import { reconcileRegistration } from "../src/workflows/reconcile";
-import { parseRegistration, resolveRegistration, runRegistration } from "../src/workflows/register";
+import { submittedRegistrationProgress, type RegistrationSearch } from "../src/workflows/check-shifts";
+import { reconcileRegistration, recordLocalRegistration } from "../src/workflows/reconcile";
+import { parseRegistration, parseSubmittedIntervals, resolveRegistration, runRegistration } from "../src/workflows/register";
 import { shifts, visit } from "./register-fixture";
 
 const clock = () => new Date("2026-12-01T10:00:00Z");
@@ -59,6 +60,21 @@ test("only a unique and verified case can settle an interrupted preview after re
   } finally { store.close(); }
 });
 
+test("reconciliation looks up all prepared institutions and dates in one search", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"), clock);
+  try {
+    const day06 = { ...prepared[1], startAt: "2026-12-06T12:00", endAt: "2026-12-06T15:00" };
+    const localId = store.prepare("register", [prepared[0], day06]);
+    const queries: RegistrationSearch[] = [];
+    await expect(reconcileRegistration(store, localId, async query => {
+      queries.push(query);
+      return { complete: true, cases: [] };
+    })).resolves.toBe("pending_verification");
+    expect(queries).toEqual([{ dates: { from: "2026-12-05", to: "2026-12-06" },
+      progress: submittedRegistrationProgress }]);
+  } finally { store.close(); }
+});
+
 test("an exact platform case lookup can reuse a previously verified external case without duplicating it", async ({}, info) => {
   const store = new CaseStore(info.outputPath("cases.sqlite"), clock);
   try {
@@ -73,6 +89,42 @@ test("an exact platform case lookup can reuse a previously verified external cas
     expect(store.findByNumber(receipt.caseNumber)?.localId).toBe(canonical);
     expect(store.findOpenRegistrations(prepared)).toEqual([]);
   } finally { store.close(); }
+});
+
+test("human-confirmed final times are recorded locally after restart without replacing saved evidence", ({}, info) => {
+  const file = info.outputPath("cases.sqlite");
+  const initial = new CaseStore(file, clock);
+  const localId = initial.prepare("register", prepared);
+  initial.mark(localId, "ready_for_review");
+  initial.mark(localId, "pending_verification");
+  initial.saveInstitution({ code: "A", name: "甲機構", aliases: [], city: "臺北市", district: "中正區", category: "醫事機構" });
+  initial.saveInstitutionShift("A", { name: "早班", aliases: [], startTime: "09:00", endTime: "12:00" });
+  initial.close();
+  const store = new CaseStore(file, clock);
+  try {
+    const confirmedActual = parseSubmittedIntervals([visit("A", [receipt.actual[0]]), visit("B", [receipt.actual[1]])]);
+    const confirmed = { ...receipt, actual: confirmedActual };
+    expect(() => recordLocalRegistration(store, localId, { ...confirmed, progress: "未送審" })).toThrow("invalid_submitted_progress");
+    expect(() => recordLocalRegistration(store, localId, { ...confirmed, submittedDate: "2026-11-30" })).toThrow("invalid_submitted_date");
+    recordLocalRegistration(store, localId, confirmed);
+    const recorded = store.read(localId);
+    expect(recorded).toMatchObject({ state: "submitted", caseNumber: receipt.caseNumber, progress: "審核中",
+      prefill: prepared, actual: receipt.actual });
+    recordLocalRegistration(store, localId, confirmed);
+    expect(() => recordLocalRegistration(store, localId, { ...confirmed, caseNumber: "OTHER" })).toThrow("case_identity_conflict");
+    expect(() => recordLocalRegistration(store, localId, { ...confirmed, actual: prepared })).toThrow("case_identity_conflict");
+    expect(store.read(localId)).toEqual(recorded);
+    expect(store.findInstitutionShifts("A", "早班")).toMatchObject([{ startTime: "09:00", endTime: "12:00" }]);
+  } finally { store.close(); }
+});
+
+test("a submitted form file requires one application with codes and explicit times", () => {
+  expect(() => parseSubmittedIntervals([{ ...visit("A", [shifts[2]]), code: undefined }])).toThrow("invalid_submitted_visits");
+  expect(() => parseSubmittedIntervals([{ ...visit("A", [shifts[2]]), times: [
+    { date: "2026-12-05", shift: "早班" },
+  ] }])).toThrow("invalid_submitted_visits");
+  expect(() => parseSubmittedIntervals({ groups: [[visit("A", [shifts[2]])], [visit("B", [shifts[3]])]] }))
+    .toThrow("invalid_submitted_visits");
 });
 
 test("a separate SQLite connection checks an in-flight registration and close or timeout never fills a second copy", async ({}, info) => {

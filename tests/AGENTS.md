@@ -6,7 +6,7 @@
 
 - [CLI 啟動、輸入與摘要](build.spec.ts)
 - [專用 Chrome 工作階段](session.spec.ts)與[可讀暫存檔留存](session-retention.spec.ts)
-- [平台導覽與狀態驗證](portal.spec.ts)
+- [平台導覽與狀態驗證](portal.spec.ts)與[登入入口重用離線驗證](portal-navigation.spec.ts)
 - [登錄填表與預覽](register-browser.spec.ts)
 - [登錄防重與時段衝突](check-shifts.spec.ts)
 - [登錄分組與流程](register.spec.ts)

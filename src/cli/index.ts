@@ -2,15 +2,17 @@ import { querySummaryLines } from "./query-summary.js";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { openSession, SessionInUseError } from "../browser/session.js";
-import { openSection, sections, type Section } from "../browser/portal.js";
+import { createPortalNavigator, openSection, sections, type Section } from "../browser/portal.js";
 import { registrationReporter } from "./register.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../workflows/register-command.js";
 import { CaseStore } from "../records/store.js";
-import { parseRegistration } from "../workflows/register.js";
+import { refreshCaseListProgress } from "../workflows/case-query.js";
+import { recordLocalRegistration } from "../workflows/reconcile.js";
+import { parseRegistration, parseSubmittedIntervals } from "../workflows/register.js";
 
 import { inspectQueryPage, validateListQuery, type ListQuery } from "../browser/query.js";
 
-const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu case-query --input <query.json>";
+const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json>";
 async function readInput(path: string) {
   let text: string;
   try {
@@ -43,13 +45,24 @@ const diagnostics = new Map(Object.entries({
   shift_time_conflict: "指定起訖與本機班別不同。請確認本次時段後填寫完整起訖。",
   ambiguous_clinic_codes: "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼。",
   unknown_registration: "找不到指定的本機登錄紀錄。",
+  missing_submitted_case_number: "補記送審時段時，請同時提供 --case-number 指定平台案號。",
+  missing_submitted_metadata: "補記送審時段時，請提供 --progress 與 --submitted-date。",
+  invalid_submitted_progress: "請提供你已在平台核對的案件進度，例如「審核中」。",
+  invalid_submitted_date: "請提供本案的送審日期，格式為 YYYY-MM-DD。",
+  invalid_submitted_visits: "送審紀錄的 --input 請填入一筆申請，並逐班提供機構代碼及完整起訖。",
+  case_identity_conflict: "提供的案號、送審日期或實際起訖與既有本機紀錄不符。",
+  local_submission_write_failed: "無法補記本機送審紀錄，請檢查 SQLite 資料目錄。",
+  case_progress_sync_failed: "已取得查詢結果，但無法更新 SQLite 的案件進度",
+  portal_login_required: "平台要求重新登入，已停止本次導覽",
+  portal_menu_unavailable: "找不到可沿用的已登入案件入口",
 }));
 
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { help: { type: "boolean", short: "h" }, input: { type: "string" },
-      id: { type: "string" }, "case-number": { type: "string" } },
+      id: { type: "string" }, "case-number": { type: "string" }, progress: { type: "string" },
+      "submitted-date": { type: "string" } },
   });
   if (!positionals.length || values.help) {
     console.log(usage);
@@ -58,10 +71,33 @@ async function main() {
   let section: Section | undefined;
   let query: ListQuery | undefined;
   let registration: Parameters<typeof runRegisterCommand>[2] | undefined;
-  if (positionals.length === 1 && positionals[0] === "register-reconcile" && !values.input &&
+  if (positionals.length === 1 && positionals[0] === "register-reconcile" &&
       values.id?.trim() && (values["case-number"] === undefined || values["case-number"].trim())) {
-    registration = { localId: values.id.trim(), caseNumber: values["case-number"]?.trim() };
-  } else if (values.id !== undefined || values["case-number"] !== undefined) {
+    const localId = values.id.trim();
+    const caseNumber = values["case-number"]?.trim();
+    if (values.input !== undefined) {
+      const progress = values.progress?.trim();
+      const submittedDate = values["submitted-date"]?.trim();
+      if (!caseNumber) throw Error("missing_submitted_case_number");
+      if (!progress || !submittedDate) throw Error("missing_submitted_metadata");
+      const actual = parseSubmittedIntervals(await readInput(values.input));
+      let store: CaseStore | undefined;
+      try {
+        store = new CaseStore();
+        recordLocalRegistration(store, localId, { caseNumber, progress, submittedDate, actual });
+        console.log(`submitted｜${localId}`);
+      } catch (error) {
+        if (error instanceof Error && diagnostics.has(error.message)) throw error;
+        throw Error("local_submission_write_failed");
+      } finally {
+        store?.close();
+      }
+      return;
+    }
+    if (values.progress !== undefined || values["submitted-date"] !== undefined) throw Error("usage");
+    registration = { localId, caseNumber };
+  } else if (values.id !== undefined || values["case-number"] !== undefined ||
+      values.progress !== undefined || values["submitted-date"] !== undefined) {
     throw Error("usage");
   } else if (positionals.length === 2 && positionals[0] === "portal" && Object.hasOwn(sections, positionals[1]) && !values.input) {
     section = positionals[1] as Section;
@@ -93,6 +129,7 @@ async function main() {
   });
   let step = "準備專用視窗";
   const report = (next: string) => {
+    if (step === next) return;
     step = next;
     console.error("目前步驟：" + step);
   };
@@ -101,7 +138,8 @@ async function main() {
       ? "搜尋結果包含不同機構代碼，請在該筆輸入的 code 欄填入正確機構代碼" : error instanceof Error && ["date_selection_mismatch", "time_selection_mismatch"].includes(error.message)
       ? "無法確認表單起訖與 --input 檔案一致" : error instanceof Error && error.name === "TimeoutError" ? "等待頁面或控制項逾時" :
       error instanceof Error && error.message.includes("strict mode violation") ? "符合的控制項不唯一" :
-      error instanceof Error && error.message === "unexpected_origin" ? "網頁已離開預期的正式站" : "頁面操作未完成";
+      error instanceof Error && error.message === "unexpected_origin" ? "網頁已離開預期的正式站" :
+      diagnostics.get(error instanceof Error ? error.message : "") ?? "頁面操作未完成";
     console.error(`流程已停止於「${at}」：${reason}。請在專用 Chrome 核對目前畫面。`);
     process.exitCode = 1;
   };
@@ -129,19 +167,30 @@ async function main() {
   const page = context.pages()[0] ?? await context.newPage();
   page.setDefaultTimeout(15_000);
   try {
-    if (section) await openSection(page, section, undefined, report);
-    else await page.goto("about:blank");
     if (query) {
+      const open = createPortalNavigator();
       const other = query.progress.filter(s => s !== "未送審");
       const groups = query.progress.includes("未送審") && other.length ? [["未送審"], other] : [query.progress];
-      for (const [index, progress] of groups.entries()) {
-        if (index) await openSection(page, "case-query", undefined, report);
+      for (const progress of groups) {
+        await open(page, "case-query", report);
         report("填寫案件查詢表單與讀取結果");
         const result = await inspectQueryPage(page, { ...query, progress }, next => { step = next; });
         console.log(`本頁已讀取 ${result.cases.length} 筆，平台共 ${result.total} 筆。`);
         for (const line of querySummaryLines(result.cases)) console.log(line);
+        if (!result.cases.some(row => row.progress !== "未送審")) continue;
+        step = "同步本機案件進度";
+        let store: CaseStore | undefined;
+        try {
+          store = new CaseStore();
+          refreshCaseListProgress(store, query.category, result.cases);
+        } catch {
+          throw Error("case_progress_sync_failed");
+        } finally {
+          store?.close();
+        }
       }
-    }
+    } else if (section) await openSection(page, section, undefined, report);
+    else await page.goto("about:blank");
   } catch (error) {
     failed(error, step);
   }

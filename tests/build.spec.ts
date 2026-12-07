@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
+import { CaseStore } from "../src/records/store";
 import { shifts, visit } from "./register-fixture";
 
 const entrypoint = fileURLToPath(new URL("../dist/cli/index.js", import.meta.url));
@@ -83,4 +85,35 @@ test("local query summary preserves row order and masks full case numbers", asyn
     "第 1 列｜案號 ••••1234｜申請進度 已核准｜送審日期（民國） 1151104",
     "第 2 列｜案號 ••••｜申請進度 未送審｜送審日期（民國） 空白",
   ]);
+});
+
+test("a confirmed-form file records a case locally with browser startup disabled", async ({}, info) => {
+  const directory = info.outputPath("local-recording");
+  const database = join(directory, ...(process.platform === "darwin" ? ["Library", "Application Support"] : []),
+    "BBGU", "records", "cases.sqlite");
+  const store = new CaseStore(database, () => new Date("2026-12-01T09:00:00Z"));
+  const localId = store.prepare("register", [shifts[2]]);
+  store.mark(localId, "ready_for_review");
+  store.close();
+  const input = info.outputPath("submitted.json");
+  const actual = { ...shifts[2], startAt: "2026-12-05T09:30" };
+  await writeFile(input, JSON.stringify([visit("A", [actual])]));
+  const preload = fileURLToPath(new URL("./fixtures/register-cli-preload.mjs", import.meta.url));
+  const run = (...options: string[]) => spawnSync(process.execPath,
+    ["--import", preload, entrypoint, "register-reconcile", "--id", localId, "--input", input, ...options],
+    { env: { ...env, PWDEBUG: "1", BBGU_TEST_DIRECTORY: directory, XDG_DATA_HOME: directory, LOCALAPPDATA: directory },
+      encoding: "utf8", timeout: 5_000 });
+  expect(run().stderr).toContain("請同時提供 --case-number");
+  expect(run("--case-number", "DEMO").stderr).toContain("請提供 --progress");
+  const options = ["--case-number", "DEMO", "--progress", "審核中", "--submitted-date", "2026-12-01"];
+  const written = run(...options);
+  expect(written.status, written.stderr).toBe(0);
+  expect(written.stdout.trim()).toBe(`submitted｜${localId}`);
+  const reopened = new CaseStore(database);
+  try {
+    expect(reopened.read(localId)).toMatchObject({ caseNumber: "DEMO", progress: "審核中",
+      submittedDate: "2026-12-01", prefill: [shifts[2]], actual: [actual] });
+  } finally { reopened.close(); }
+  await writeFile(input, JSON.stringify([{ ...visit("A", [shifts[2]]), code: undefined }]));
+  expect(run(...options).stderr).toContain("機構代碼及完整起訖");
 });

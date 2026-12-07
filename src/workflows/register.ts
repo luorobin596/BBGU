@@ -71,6 +71,18 @@ function interval(code: string, time: Times): Interval {
     endAt: time.endDate + "T" + clock(time.endTime) };
 }
 
+export function parseSubmittedIntervals(input: unknown): Interval[] {
+  const groups = parseRegistration(input);
+  if (groups.length !== 1) throw Error("invalid_submitted_visits");
+  return groups[0].flatMap(({ code, times }) => {
+    if (!code) throw Error("invalid_submitted_visits");
+    return times.map(time => {
+      if ("shift" in time) throw Error("invalid_submitted_visits");
+      return interval(code, time);
+    });
+  });
+}
+
 export function pendingRegistrationIds(store: CaseStore, groups: ConfirmedVisit[][]) {
   return store.findOpenRegistrations(groups.flatMap(visits =>
     visits.flatMap(visit => visit.times.map(time => interval(visit.code, time)))));

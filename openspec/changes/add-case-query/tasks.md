@@ -14,6 +14,10 @@
 
   本人同意登錄收尾先沿用單頁查詢。離線驗證本頁筆數與平台總筆數不符、同案重複列或缺少可核實時段時，相關班次保留待確認。本任務的明細、實站分頁與實際時段同步待續。
 
+  2026-12-05 本人核對登錄預查的實站結果列表，顯示案號、進度與送件日期。未取得可核實的實際起訖時，CLI 將本次兩班保留待確認。本機沒有同案已核實時段時，仍需由案件「瀏覽」明細等可核實的資料來源補齊。
+
+  2026-12-06 本人確認「瀏覽」畫面此次未取得可核實的起訖，並確認先實作已知案號的進度更新。CLI 查詢摘要符合本機已送審案件的案號、申請類別及送審日期時，回寫進度和查詢時間。離線驗證原預填、實際時段及送審歷程保留，未知案、重複列和未送審不回寫。實站回寫待本人驗收。
+
 - [ ] 1.2 提供案件查詢入口。兩入口共用查案且可強制更新；每案只向 Agent 回傳本機案件識別碼、進度與送審日期。 驗證：測快取與平台來源、欄位白名單及錯誤摘要。
   規格依據：[case-query](specs/case-query/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[case-query 1.1](tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/mcp/tools/query.ts、src/cli/index.ts、skills/case-query/SKILL.md、tests/query-output.spec.ts。

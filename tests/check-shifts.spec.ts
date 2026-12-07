@@ -1,12 +1,28 @@
 import { expect, test } from "@playwright/test";
-import { checkShifts } from "../src/workflows/check-shifts";
+import { checkShifts, type RegistrationSearch } from "../src/workflows/check-shifts";
 import { CaseStore } from "../src/records/store";
 import { registrationListEvidence } from "../src/workflows/case-query";
 import { existingCases, shifts } from "./register-fixture";
 
 test("classifies five shifts by institution, overlap and active status", async () => {
-  const result = await checkShifts(shifts, async () => ({ complete: true, cases: existingCases }));
+  const queries: RegistrationSearch[] = [];
+  const result = await checkShifts(shifts, async query => {
+    queries.push(query);
+    return { complete: true, cases: existingCases };
+  });
+  expect(queries).toEqual([{ dates: { from: "2026-12-03", to: "2026-12-06" }, progress: ["審核中", "已核准"] }]);
   expect(result).toEqual(["duplicate", "overlap", "clear", "clear", "duplicate"]);
+});
+
+test("one institution uses its code and the latest end day even when the input is out of order", async () => {
+  const queries: RegistrationSearch[] = [];
+  const overnight = { ...shifts[2], endAt: "2026-12-07T01:00" };
+  expect(await checkShifts([overnight, shifts[0]], async query => {
+    queries.push(query);
+    return { complete: true, cases: [] };
+  })).toEqual(["clear", "clear"]);
+  expect(queries).toEqual([{ institutionCode: "A", dates: { from: "2026-12-03", to: "2026-12-07" },
+    progress: ["審核中", "已核准"] }]);
 });
 
 test("a real single-page summary preserves uncertainty for unverified rows or truncated coverage", async ({}, info) => {

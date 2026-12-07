@@ -13,12 +13,20 @@ export type RegistrationSearch = {
 export type SearchRegistrations = (query: RegistrationSearch) => Promise<{ complete: boolean; cases: RegistrationCase[] }>;
 export type ShiftCheck = "duplicate" | "overlap" | "clear" | "pending_verification";
 
-export function shiftSearch(interval: Interval): RegistrationSearch {
-  return {
-    institutionCode: interval.institutionCode,
-    dates: { from: interval.startAt.slice(0, 10), to: interval.endAt.slice(0, 10) },
-    progress: activeRegistrationProgress,
-  };
+export function shiftSearch(intervals: Interval[], progress = activeRegistrationProgress): RegistrationSearch | undefined {
+  const first = intervals[0];
+  if (!first) return undefined;
+  let from = first.startAt.slice(0, 10);
+  let to = first.endAt.slice(0, 10);
+  let institutionCode: string | undefined = first.institutionCode;
+  for (const interval of intervals) {
+    const startDay = interval.startAt.slice(0, 10);
+    const endDay = interval.endAt.slice(0, 10);
+    if (startDay < from) from = startDay;
+    if (endDay > to) to = endDay;
+    if (interval.institutionCode !== institutionCode) institutionCode = undefined;
+  }
+  return institutionCode ? { institutionCode, dates: { from, to }, progress } : { dates: { from, to }, progress };
 }
 
 export function sameShift(first: Interval, second: Interval) {
@@ -26,23 +34,16 @@ export function sameShift(first: Interval, second: Interval) {
 }
 
 export async function checkShifts(intervals: Interval[], search: SearchRegistrations): Promise<ShiftCheck[]> {
-  const coverage = new Map<string, Awaited<ReturnType<SearchRegistrations>>>();
-  const result: ShiftCheck[] = [];
-  for (const interval of intervals) {
-    const query = shiftSearch(interval);
-    const key = JSON.stringify(query);
-    let report = coverage.get(key);
-    if (!report) {
-      report = await search(query).catch(() => ({ complete: false, cases: [] }));
-      coverage.set(key, report);
-    }
-    const cases = report.cases.filter(record => activeRegistrationProgress.includes(record.progress));
-    const comparable = cases.flatMap(record => record.actual ?? []);
-    if (comparable.some(existing => sameShift(existing, interval))) result.push("duplicate");
-    else if (comparable.some(existing => existing.institutionCode === interval.institutionCode &&
-        existing.startAt < interval.endAt && existing.endAt > interval.startAt)) result.push("overlap");
-    else if (!report.complete || cases.some(record => !record.actual?.length)) result.push("pending_verification");
-    else result.push("clear");
-  }
-  return result;
+  const query = shiftSearch(intervals);
+  if (!query) return [];
+  const report = await search(query).catch(() => ({ complete: false, cases: [] }));
+  const cases = report.cases.filter(record => activeRegistrationProgress.includes(record.progress));
+  const comparable = cases.flatMap(record => record.actual ?? []);
+  const uncertain = !report.complete || cases.some(record => !record.actual?.length);
+  return intervals.map(interval => {
+    if (comparable.some(existing => sameShift(existing, interval))) return "duplicate";
+    if (comparable.some(existing => existing.institutionCode === interval.institutionCode &&
+        existing.startAt < interval.endAt && existing.endAt > interval.startAt)) return "overlap";
+    return uncertain ? "pending_verification" : "clear";
+  });
 }

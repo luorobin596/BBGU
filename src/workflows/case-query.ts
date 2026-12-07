@@ -25,6 +25,7 @@ export interface ResultPage {
 }
 type ReadPages = (filter: Query) => AsyncIterable<ResultPage>;
 type Summary = { localId: string; progress: string; submittedDate: string | null };
+type CaseListRow = Pick<PortalCase, "caseNumber" | "progress" | "rocSubmittedDate">;
 
 function overlaps(interval: Interval, dates: Dates) {
   return interval.startAt.slice(0, 10) <= dates.to && interval.endAt.slice(0, 10) >= dates.from;
@@ -51,8 +52,22 @@ export function portalSubmittedDate(value: string | null) {
   return day;
 }
 
+export function refreshCaseListProgress(store: CaseStore, category: Category, rows: CaseListRow[]) {
+  const unique = new Map<string, CaseListRow | null>();
+  for (const row of rows) unique.set(row.caseNumber, unique.has(row.caseNumber) ? null : row);
+  const verified = [...unique.values()].flatMap(row => {
+    if (!row?.caseNumber.trim() || !row.progress.trim() || row.progress === "未送審") return [];
+    try {
+      return [{ caseNumber: row.caseNumber, progress: row.progress, submittedDate: portalSubmittedDate(row.rocSubmittedDate) }];
+    } catch {
+      return [];
+    }
+  });
+  store.refreshSubmittedProgress(category, verified);
+}
+
 export function registrationListEvidence(store: CaseStore, result: {
-  cases: { caseNumber: string; progress: string; rocSubmittedDate: string | null }[];
+  cases: CaseListRow[];
   total: number;
 }): Awaited<ReturnType<SearchRegistrations>> {
   let complete = result.total === result.cases.length &&
