@@ -27,11 +27,17 @@ test("package payload uses the same skills and launches relative to the package 
   expect(cli.status).toBe(0);
   expect(cli.stdout).toContain("Usage: bbgu");
   const client = new Client({ name: "payload-test", version: "1.0.0" });
+  const config = JSON.parse(await readFile(join(payload, "mcp.json"), "utf8"));
+  const server = config.mcpServers.bbgu;
+  expect(server).toMatchObject({ type: "stdio", command: "node", cwd: "${PLUGIN_ROOT}" });
   try {
     await client.connect(new StdioClientTransport({
-      command: process.execPath, args: [join(payload, "dist", "mcp", "server.js")], cwd: info.outputDir, stderr: "pipe",
+      command: server.command, args: server.args.map((path: string) => path.replace("${PLUGIN_ROOT}", payload)),
+      cwd: info.outputDir, stderr: "pipe",
     }));
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain("bbgu_register_prepare");
+    expect(await client.callTool({ name: "bbgu_settings_find_institution", arguments: { name: "甲機構" } }))
+      .toMatchObject({ structuredContent: { status: "host_unverified" } });
   } finally {
     await client.close();
   }
@@ -41,7 +47,10 @@ test("payload excludes recordings, databases, secrets and stray build output", a
   const source = info.outputPath("source");
   const target = info.outputPath("payload");
   await mkdir(source, { recursive: true });
-  for (const path of ["src", "dist", "skills", "platforms", "package.json", "package-lock.json"]) {
+  const clean = info.outputPath("clean-payload");
+  await stagePackagePayload(clean);
+  await cp(join(clean, "dist"), join(source, "dist"), { recursive: true });
+  for (const path of ["src", "skills", "platforms", "package.json", "package-lock.json"]) {
     await cp(join(repository, path), join(source, path), { recursive: true });
   }
   const omitted = [".env", "dist/recording.har", "dist/temporary.db", "dist/private.js", "skills/register/capture.png"];

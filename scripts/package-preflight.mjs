@@ -18,6 +18,7 @@ export async function stagePackagePayload(destination, source = root) {
     .map(file => relative(join(source, "src"), join(file.parentPath, file.name)).replace(/\.ts$/, ".js"));
   const files = [
     ["platforms/openai/plugin.json", "plugin.json"],
+    ["platforms/openai/mcp.json", "mcp.json"],
     ...["package.json", "package-lock.json", ...skills.map(skill => join("skills", skill, "SKILL.md")),
       ...outputs.map(file => join("dist", file))].map(file => [file, file]),
   ];
