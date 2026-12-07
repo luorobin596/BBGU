@@ -16,7 +16,13 @@
 
   雲端 stdio 整合已驗證具名 Register 工具、輸入 Schema、遮蔽結果、預覽留存及重入防重。標準入口在宿主未驗收時回傳 `host_unverified`。
 
-  macOS 重新驗證具名工具、輸入 Schema 與 `host_unverified`，並用虛構上游例外驗證 stdio 回覆與診斷遮蔽。含核對與回填的離線測試共 10 項通過。一般沙箱下的 Chromium 預覽整合未通過，尚未在沙箱外重跑。前置工作 `add-register` 1.5 仍待本人回測已送審案件的最終時段補記。
+  macOS 重新驗證具名工具、輸入 Schema 與 `host_unverified`，並用虛構上游例外驗證 stdio 回覆與診斷遮蔽。含核對與回填的離線測試共 10 項通過。一般沙箱下的 Chromium 預覽整合未通過，改在雲端驗證。
+
+  2026-12-07 Codex Cloud 使用提交 `7e1d325c2ee6b21a22a015de397b70eb7416e178` 與 Node.js 24.22.3。離線安裝及建置成功。`npm test -- tests/mcp-register.spec.ts tests/register-cli.spec.ts tests/reconcile.spec.ts` 共 12 項通過、0 失敗，OpenSpec 嚴格驗證通過。Playwright 指定 Chromium 下載遭雲端拒絕（HTTP 403），改用系統 Chromium 156.0.8078.79。
+
+  替身頁面確認 MCP 回傳 `ready_for_review` 與本機識別碼，保留同一預覽。重複呼叫回傳同一識別碼及 `pending_verification`。CLI 可跨機構同筆及分組預覽，預覽可人工編輯，關窗重跑先核對。虛構上游錯誤只回傳 `failed`，工具回覆與 stderr 無原始錯誤或測試標記。核對與回填 8 項通過，涵蓋重啟、保留原預填與班別，以及證據不足或矛盾時拒絕補記。
+
+  前置工作 [登錄 1.5](../add-register/tasks.md) 已記錄本人完成本機補記。雲端測試全程使用虛構資料，標準入口仍回傳 `host_unverified`。待接入已驗收的 macOS Codex 本機配置並驗證桌面呼叫。
 
 - [ ] 1.3 提供具名設定查詢與寫入工具。查詢及更新限已確認機構或班別，驗證欄位白名單。 驗證：測錯誤輸入與授權寫入；別名重查可讀回。
   規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
