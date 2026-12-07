@@ -43,6 +43,35 @@ test("the standard stdio entry lists Register and blocks site use on an unverifi
   }
 });
 
+test("stdio Register keeps raw workflow errors out of tool replies and diagnostics", async () => {
+  const client = new Client({ name: "register-error-test", version: "1.0.0" });
+  const source = `
+    import { serveMcp } from ${JSON.stringify(new URL("../dist/mcp/server.js", import.meta.url).href)};
+    await serveMcp({
+      async prepare() { throw Error(${JSON.stringify(marker)}); },
+      async close() {},
+    });
+  `;
+  const transport = new StdioClientTransport({
+    command: process.execPath, args: ["--input-type=module", "-e", source], stderr: "pipe",
+  });
+  let stderr = "";
+  const errors: unknown[] = [];
+  transport.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+  client.onerror = error => errors.push(error);
+  try {
+    await client.connect(transport);
+    const result = await client.callTool(call);
+    expect(result).toMatchObject({ isError: true, structuredContent: { status: "failed" } });
+    expect(result.structuredContent).toEqual({ status: "failed" });
+    expect(JSON.stringify(result)).not.toContain(marker);
+    expect(errors).toEqual([]);
+    expect(stderr).toBe("");
+  } finally {
+    await client.close();
+  }
+});
+
 test("offline stdio Register shares the CLI preview workflow, keeps the browser and suppresses details", async ({}, info) => {
   const folder = info.outputPath("register");
   await mkdir(folder, { recursive: true });

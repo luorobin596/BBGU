@@ -16,6 +16,8 @@
 
   雲端 stdio 整合已驗證具名 Register 工具、輸入 Schema、遮蔽結果、預覽留存及重入防重。標準入口在宿主未驗收時回傳 `host_unverified`。
 
+  macOS 重新驗證具名工具、輸入 Schema 與 `host_unverified`，並用虛構上游例外驗證 stdio 回覆與診斷遮蔽。含核對與回填的離線測試共 10 項通過。一般沙箱下的 Chromium 預覽整合未通過，尚未在沙箱外重跑。前置工作 `add-register` 1.5 仍待本人回測已送審案件的最終時段補記。
+
 - [ ] 1.3 提供具名設定查詢與寫入工具。查詢及更新限已確認機構或班別，驗證欄位白名單。 驗證：測錯誤輸入與授權寫入；別名重查可讀回。
   規格依據：[local-records](../add-local-records/specs/local-records/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
   前置工作：[local-interfaces 1.1](tasks.md)、[local-records 1.2](../add-local-records/tasks.md)、[local-interfaces 1.2](tasks.md)。預估範圍：src/mcp/tools/settings.ts、src/mcp/server.ts、tests/settings.spec.ts。
