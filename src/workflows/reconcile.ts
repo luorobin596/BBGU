@@ -7,6 +7,17 @@ function sameShifts(actual: Interval[], prefill: Interval[]) {
   return actual.length === prefill.length && prefill.every(shift => actual.some(value => sameShift(value, shift)));
 }
 
+export function recordLocalRegistration(store: CaseStore, localId: string, data: Omit<VerifiedCase, "category">) {
+  const draft = store.read(localId);
+  if (!draft || draft.category !== "register") throw Error("unknown_registration");
+  if (!submittedRegistrationProgress.includes(data.progress)) throw Error("invalid_submitted_progress");
+  const date = new Date(data.submittedDate + "T00:00:00Z");
+  if (!/^\d{4}-\d\d-\d\d$/.test(data.submittedDate) || !Number.isFinite(+date) ||
+      date.toISOString().slice(0, 10) !== data.submittedDate ||
+      data.submittedDate < taipeiDay.format(new Date(draft.createdAt))) throw Error("invalid_submitted_date");
+  store.confirmRegistration({ ...data, category: "register" }, localId, "user");
+}
+
 export async function reconcileRegistration(store: CaseStore, localId: string, search: SearchRegistrations, options: {
   receipt?: VerifiedCase;
   caseNumber?: string;
@@ -24,27 +35,15 @@ export async function reconcileRegistration(store: CaseStore, localId: string, s
     if (options.receipt?.category === "register" && submitted(options.receipt)) {
       verified = options.receipt;
     } else {
-      const searches = options.caseNumber ? [{ caseNumber: options.caseNumber, progress }] :
-        [...new Map(draft.prefill.map(shift => {
-          const query = { ...shiftSearch(shift), progress };
-          return [JSON.stringify(query), query] as const;
-        })).values()];
-      const candidates = new Map<string, RegistrationCase>();
-      let complete = searches.length > 0;
-      for (const query of searches) {
+      const query = options.caseNumber ? { caseNumber: options.caseNumber, progress } : shiftSearch(draft.prefill, progress);
+      if (query) {
         const result = await search(query);
-        complete &&= result.complete;
-        for (const record of result.cases) {
-          if (!submitted(record) || (options.caseNumber && record.caseNumber !== options.caseNumber)) continue;
-          const prior = candidates.get(record.caseNumber);
-          if (prior && (prior.submittedDate !== record.submittedDate || prior.progress !== record.progress ||
-              (prior.actual && record.actual && !sameShifts(prior.actual, record.actual)))) complete = false;
-          // A summary without actual times prevents ruling out a second matching case.
-          if (record.actual && !options.caseNumber && !sameShifts(record.actual, draft.prefill)) continue;
-          if (!prior || !record.actual) candidates.set(record.caseNumber, record);
-        }
+        // A summary without actual times prevents ruling out a second matching case.
+        const candidates = result.cases.filter(record => submitted(record) && (options.caseNumber
+          ? record.caseNumber === options.caseNumber
+          : !record.actual?.length || sameShifts(record.actual, draft.prefill)));
+        if (result.complete && candidates.length === 1) verified = candidates[0];
       }
-      if (complete && candidates.size === 1) verified = [...candidates.values()][0];
     }
     if (verified?.actual?.length) {
       store.confirmRegistration({ ...verified, actual: verified.actual, category: "register" }, localId);

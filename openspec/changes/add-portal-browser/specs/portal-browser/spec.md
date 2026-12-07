@@ -1,30 +1,29 @@
 ## Purpose
 
-讓支援人員以獨立的 Chrome Profile 操作本機報備流程，在可見視窗自行完成身分驗證與預覽核對。本能力亦規範頁面狀態異常時的停止條件，以及錄製副本的人工交付邊界。
+讓支援人員以獨立的 Chrome 工作階段操作本機報備流程，在可見視窗自行完成身分驗證與預覽核對。本能力亦規範頁面狀態異常時的停止條件，以及錄製副本的人工交付邊界。
 
 ## ADDED Requirements
 
 ### Requirement: 專用 Chrome 工作階段
 
-BBGU SHALL 由本機 CLI 啟動可見的 Chrome，使用位於專案外的獨立持久化 Profile。同一個 Profile 同時只允許一個 BBGU 工作階段使用，正常關閉後可再次啟動。
+BBGU SHALL 啟動與日常 Chrome 分開的可見專用工作階段。每次新工作階段從空白瀏覽狀態開始，由本人重新登入。同時只允許一個 BBGU Chrome 工作階段。
 
 #### Scenario: 從 CLI 開啟空白專用視窗
 
-- **WHEN** 本機安裝了 Chrome、專用 Profile 未被使用，本人透過 CLI 啟動空白工作階段
-- **THEN** 開啟可見的空白 Chrome 視窗，使用 BBGU 的專用 Profile，且留在空白頁供本人操作
+- **WHEN** 本機安裝了 Chrome、BBGU 的專用工作階段尚未開啟，本人透過 CLI 啟動空白工作階段
+- **THEN** 開啟可見的專用 Chrome 視窗，停在空白頁供本人操作
 
-#### Scenario: 專用 Profile 已被使用
+#### Scenario: 專用工作階段已開啟
 
-- **GIVEN** 第一個 BBGU 工作階段已開啟並佔用專用 Profile
-- **WHEN** 第二個 CLI 程序嘗試使用同一個 Profile 啟動工作階段
-- **THEN** 第二次啟動回報 Profile 已被使用，第一個視窗維持開啟且可操作
-- **AND** 同一個 Profile 仍只由第一個工作階段使用
+- **GIVEN** 第一個 BBGU 工作階段已開啟
+- **WHEN** 第二個入口嘗試啟動 BBGU Chrome 工作階段
+- **THEN** 第二次啟動回報已有工作階段，第一個視窗維持開啟且可操作
 
-#### Scenario: 正常關閉後重新啟動
+#### Scenario: 結束後重新啟動
 
-- **GIVEN** 本人已正常關閉使用專用 Profile 的 Chrome 工作階段
+- **GIVEN** 本人關閉專用 Chrome 視窗，或工作階段意外中止
 - **WHEN** 本人再次由 CLI 啟動空白工作階段
-- **THEN** 新的可見空白 Chrome 視窗使用同一個專用 Profile 啟動
+- **THEN** 新視窗以空白瀏覽狀態啟動，本人須重新登入，前次登入狀態與網站本機儲存資料不會帶入
 
 ### Requirement: 人工登入與固定交接
 
@@ -39,7 +38,7 @@ BBGU SHALL 交由本人在專用 Chrome 完成登入、OTP 或其他身分驗證
 #### Scenario: 交回預覽
 
 - **WHEN** 已回報 ready_for_review
-- **THEN** 同一視窗仍可返回編輯、補備註及親自送件
+- **THEN** 同一視窗保持開啟，供本人返回編輯、補備註、親自送件及自行關閉
 
 ### Requirement: 受控頁面與錯誤
 
@@ -67,7 +66,12 @@ BBGU SHALL 依可辨識頁面與步驟確認結果，未知狀態安全停止。
 
 ### Requirement: 正式環境資料最小化
 
-BBGU SHALL 預設停用截圖、Trace、HAR 與含敏感內容的除錯日誌。
+BBGU SHALL 預設停用截圖、Trace、HAR 與含敏感內容的除錯日誌。執行中、本人關窗及意外中止後，一般工具可讀的瀏覽器檔案與產物不得保存登入憑證、網站工作階段資料或敏感表單與案件資料。可保留不含這些資料的暫存檔。專用 Chrome 工作階段禁止下載檔案。
+
+#### Scenario: 驗證瀏覽資料留存
+
+- **WHEN** 以虛構資料模擬登入、填表及案件核對，並分別檢查工作階段執行中、本人關窗及意外中止後的狀態
+- **THEN** 一般工具可讀的瀏覽器暫存檔、快取和其他產物中查不到虛構登入憑證、網站工作階段資料或敏感表單與案件欄位
 
 #### Scenario: 正式流程失敗
 

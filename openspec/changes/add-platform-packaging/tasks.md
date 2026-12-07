@@ -19,3 +19,5 @@
 - [ ] 1.4 跨端交付驗收。記錄四客戶端 × 兩系統的安裝、重啟、診斷、權限與日曆能力；僅實測通過者列可用。 驗證：逐組記版本及結果；驗升級後 SQLite、日誌遮蔽、無敏感除錯產物。
   規格依據：[platform-packaging](specs/platform-packaging/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
   前置工作：[platform-packaging 1.3](tasks.md)。驗收紀錄保存在本 OpenSpec 變更，使用者安裝說明放在 `docs/installation.md`。
+
+雲端封裝前檢查已涵蓋 OpenAI manifest 基本欄位、四份同源 Skill、從其他工作目錄啟動暫存 payload、排除敏感測試檔與重開 SQLite。正式 Setup／Doctor、兩套平台驗證與跨端安裝仍待驗。

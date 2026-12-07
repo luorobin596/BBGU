@@ -1,6 +1,3 @@
-import { mkdir, mkdtemp } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, join } from "node:path";
 import type { Page } from "playwright";
 import { checkPortal } from "./portal.js";
 import type { Query } from "../workflows/case-query.js";
@@ -18,13 +15,13 @@ export interface ListQuery extends Query {
   institutionName?: string;
   practitionerId?: string;
   practitionerName?: string;
-  printCaseNumber?: string;
 }
 
 export function validateListQuery(q: ListQuery) {
   if (!q || !Object.hasOwn(categories, q.category) || !Array.isArray(q.progress) || !q.progress.length ||
       !q.progress.every(s => s === "未送審" || statuses.includes(s))) throw Error("invalid_query");
-  for (const key of [...Object.keys(fields), "printCaseNumber"] as (keyof typeof fields | "printCaseNumber")[]) {
+  if (Object.hasOwn(q, "printCaseNumber")) throw Error("case_download_unsupported");
+  for (const key of Object.keys(fields) as (keyof typeof fields)[]) {
     if (q[key] !== undefined && (typeof q[key] !== "string" || !q[key]?.trim())) throw Error("invalid_query");
   }
   if (!q.caseNumber && !q.dates) throw Error("missing_query_key");
@@ -41,6 +38,38 @@ export function validateListQuery(q: ListQuery) {
 }
 
 type ReportStep = (step: string) => void;
+
+const displayedCounts = /目前筆數\s*\/\s*總筆數\s*[:：]\s*(\d+)\s*\/\s*(\d+)(?![\d.,])/;
+
+function queryResultIndicators(page: Page) {
+  const success = page.getByText(/^查詢成功\s*[！!]\s*共\s*\d+\s*筆資料$/).filter({ visible: true });
+  const empty = page.getByText("您輸入的條件範圍查無資料，請重新輸入").filter({ visible: true });
+  return { success, empty, result: success.or(empty).first() };
+}
+
+export async function readCaseQueryTotal(page: Page, report: ReportStep = () => {}) {
+  const { success, empty, result } = queryResultIndicators(page);
+  await result.waitFor();
+  checkPortal(page);
+  if (await empty.isVisible()) {
+    report("核對查無資料頁面的筆數");
+    const counter = page.getByText("目前筆數/總筆數:0/").filter({ visible: true });
+    // The label and total may be rendered in neighboring elements.
+    const completeCounter = counter.or(counter.locator("xpath=..")).or(counter.locator("xpath=../.."))
+      .filter({ hasText: displayedCounts }).first();
+    await completeCounter.waitFor();
+    checkPortal(page);
+    const counts = displayedCounts.exec(await completeCounter.innerText());
+    if (!counts || counts[1] !== "0" || counts[2] !== "0") throw Error("unexpected_result");
+    if (!await success.isVisible()) return 0;
+    if (!/^查詢成功\s*[！!]\s*共\s*0\s*筆資料$/.test((await success.innerText()).trim()))
+      throw Error("unexpected_result");
+    return 0;
+  }
+  const total = Number((await success.innerText()).match(/\d+/)?.[0]);
+  if (!Number.isSafeInteger(total)) throw Error("unexpected_result");
+  return total;
+}
 
 async function selectDate(page: Page, day: string, end: boolean, report: ReportStep) {
   const [year, month, date] = day.split("-").map(Number);
@@ -63,14 +92,12 @@ async function selectDate(page: Page, day: string, end: boolean, report: ReportS
     .filter({ visible: true }).click();
 }
 
-export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = join(homedir(), "Downloads"),
-  report: ReportStep = () => {}) {
+export async function inspectQueryPage(page: Page, q: ListQuery, report: ReportStep = () => {}) {
   validateListQuery(q);
   const draft = q.progress.includes("未送審");
   if (draft && q.progress.some(s => s !== "未送審")) throw Error("separate_status_searches");
   checkPortal(page);
-  const success = page.getByText(/^查詢成功\s*[！!]\s*共\s*\d+\s*筆資料$/);
-  if (await success.isVisible()) throw Error("fresh_query_form_required");
+  if (await queryResultIndicators(page).result.isVisible()) throw Error("fresh_query_form_required");
   report("點選查詢表單的「申請類別」");
   await page.getByText("申請類別").click();
   report("選取申請類別（SearchType）");
@@ -125,11 +152,9 @@ export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = j
   checkPortal(page);
   report("按下查詢「送出」");
   await page.getByRole("button", { name: "送出" }).click();
-  report("等待查詢成功筆數");
-  await success.waitFor();
-  checkPortal(page);
-  const total = Number((await success.innerText()).match(/\d+/)?.[0]);
-  if (!total) return { cases: [], total, downloaded: false };
+  report("等待平台查詢結果");
+  const total = await readCaseQueryTotal(page, report);
+  if (!total) return { cases: [], total };
   report("辨識查詢結果表頭與資料列");
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號" }) });
   const headers = (await table.getByRole("columnheader").allTextContents()).map(s => s.trim());
@@ -152,22 +177,7 @@ export async function inspectQueryPage(page: Page, q: ListQuery, downloadDir = j
     const [number, progress, date] = values;
     if (!number || (q.caseNumber && number !== q.caseNumber) || !q.progress.includes(progress) ||
         (progress !== "未送審" && !/^\d{7}$/.test(date))) throw Error("unexpected_result");
-    summaries.push({ number, row, progress, date });
+    summaries.push({ caseNumber: number, progress, rocSubmittedDate: date || null });
   }
-  let downloaded = false;
-  if (q.printCaseNumber) {
-    const targets = summaries.filter(r => r.number === q.printCaseNumber);
-    if (targets.length === 1) {
-      checkPortal(page);
-      report("下載指定案件的列印檔");
-      const [file] = await Promise.all([page.waitForEvent("download"),
-        targets[0].row.getByRole("link", { name: "列印", exact: true }).click()]);
-      await mkdir(downloadDir, { recursive: true });
-      const folder = await mkdtemp(join(downloadDir, "BBGU-"));
-      const name = basename(file.suggestedFilename()).replace(/[^\p{L}\p{N}_.-]/gu, "_");
-      await file.saveAs(join(folder, !name || /^\.+$/.test(name) ? "download" : name));
-      downloaded = true;
-    }
-  }
-  return { cases: summaries.map(({ number, progress, date }) => ({ caseNumber: number, progress, rocSubmittedDate: date || null })), total, downloaded };
+  return { cases: summaries, total };
 }

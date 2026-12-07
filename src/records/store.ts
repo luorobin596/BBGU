@@ -167,10 +167,10 @@ export class CaseStore {
     return this.syncPlatformCase(data, "submitted", data.actual, localId);
   }
 
-  confirmRegistration(data: VerifiedCase, localId: string) {
+  confirmRegistration(data: VerifiedCase, localId: string, source: "platform" | "user" = "platform") {
     this.validateSubmitted(data);
     if (data.category !== "register") throw Error("case_identity_conflict");
-    return this.syncPlatformCase(data, "submitted", data.actual, localId, true);
+    return this.syncPlatformCase(data, "submitted", data.actual, localId, source);
   }
 
   private validateSubmitted(data: VerifiedCase) {
@@ -182,12 +182,22 @@ export class CaseStore {
     return this.syncPlatformCase({ ...data, progress: "未送審", submittedDate: null }, "prepared", prefill);
   }
 
+  refreshSubmittedProgress(category: Category, cases: Pick<VerifiedCase, "caseNumber" | "progress" | "submittedDate">[]) {
+    if (!cases.length) return;
+    this.transaction(() => {
+      const checkedAt = this.now().toISOString();
+      const update = this.#db.prepare(`UPDATE cases SET progress=?, lastCheckedAt=?
+        WHERE caseNumber=? AND category=? AND submittedDate=? AND state='submitted'`);
+      for (const row of cases) update.run(row.progress, checkedAt, row.caseNumber, category, row.submittedDate);
+    });
+  }
+
   private syncPlatformCase(
     data: Pick<VerifiedCase, "caseNumber" | "category" | "progress"> & { submittedDate: string | null },
-    state: "prepared" | "submitted", intervals: Interval[], localId?: string, linkExisting = false,
+    state: "prepared" | "submitted", intervals: Interval[], localId?: string, confirmation?: "platform" | "user",
   ): string {
     return this.transaction(() => {
-      const existing = this.#db.prepare("SELECT localId, category, state FROM cases WHERE caseNumber=?").get(data.caseNumber);
+      const existing = this.#db.prepare("SELECT localId, category, state, submittedDate FROM cases WHERE caseNumber=?").get(data.caseNumber);
       if (existing && existing.category !== data.category) throw Error("case_identity_conflict");
       if (existing?.state === "submitted" && state === "prepared") throw Error("stale_draft");
       let id = localId ?? (existing ? String(existing.localId) : randomUUID());
@@ -199,8 +209,17 @@ export class CaseStore {
           throw Error("case_identity_conflict");
         const linked = this.#db.prepare("SELECT canonicalId FROM registration_links WHERE localId=?").get(localId);
         if (linked && linked.canonicalId !== existing?.localId) throw Error("case_identity_conflict");
+        if (confirmation === "user" && existing?.state === "submitted") {
+          const intervalKey = ({ institutionCode, startAt, endAt }: Interval) => JSON.stringify([institutionCode, startAt, endAt]);
+          const expected = new Set(intervals.map(intervalKey));
+          const actual = this.#db.prepare(`SELECT institutionCode,startAt,endAt FROM intervals
+            WHERE localId=? AND source='actual'`).all(existing.localId) as unknown as Interval[];
+          if (existing.submittedDate !== data.submittedDate || actual.length !== expected.size ||
+              actual.some(interval => !expected.has(intervalKey(interval)))) throw Error("case_identity_conflict");
+          if (linked || localId === existing.localId) return localId;
+        }
         if (existing && localId !== existing.localId) {
-          if (!linkExisting || existing.state !== "submitted" || (!linked && draft.state === "submitted") ||
+          if (!confirmation || existing.state !== "submitted" || (!linked && draft.state === "submitted") ||
               this.#db.prepare("SELECT 1 FROM intervals WHERE localId=? AND source='prefill'").get(existing.localId))
             throw Error("case_identity_conflict");
           id = String(existing.localId);
@@ -209,6 +228,7 @@ export class CaseStore {
             this.#db.prepare("UPDATE cases SET state='submitted', lastCheckedAt=? WHERE localId=?").run(at, localId);
             this.recordEvent(localId, "submitted", at);
           }
+          if (confirmation === "user") return localId;
         }
       }
       this.#db.prepare(`INSERT INTO cases(localId, category, state, caseNumber, progress, submittedDate, lastCheckedAt, createdAt)
