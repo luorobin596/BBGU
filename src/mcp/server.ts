@@ -1,21 +1,20 @@
 import { pathToFileURL } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { registerTool, registrationInput, type createRegistrationRunner, type RegisterReply } from "./tools/register.js";
+import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { toolResult } from "./tool-result.js";
+import { registerTool, registrationInput, type createRegistrationRunner } from "./tools/register.js";
+import { callSettings, isSettingsTool, settingsTools, type SettingsOptions } from "./tools/settings.js";
 
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
 
-function toolResult(reply: RegisterReply, isError = false): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(reply) }], structuredContent: reply, isError };
-}
-
-export async function serveMcp(register?: RegistrationRunner) {
+export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions) {
   const server = new Server({ name: "bbgu-local", version: "0.1.0" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
   server.onclose = () => { void register?.close(); };
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [registerTool] }));
-  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [registerTool, ...settingsTools] }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId, signal }) => {
+    if (isSettingsTool(params.name)) return callSettings(server, settings, params.name, params.arguments, requestId, signal);
     if (params.name !== registerTool.name) return toolResult({ status: "invalid_input" }, true);
     let command: ReturnType<typeof registrationInput>;
     try {

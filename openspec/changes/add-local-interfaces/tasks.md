@@ -28,9 +28,11 @@
 
   macOS Codex 本機 **Ask for approval** 桌面離線實測已拒絕首次不符格式的日期輸入。改用分開的起訖日期及時間欄位後，`bbgu_register_prepare` 回傳 `ready_for_review` 並保留可見的 Chrome 預覽。唯讀複查虛構 SQLite 的同一筆紀錄亦為 `ready_for_review`。本人確認工具回傳後，同一個預覽的覆核備註可編輯。桌面離線交接通過。
 
-- [ ] 1.3 提供具名設定查詢與寫入工具。查詢及更新限已確認機構或班別，驗證欄位白名單。 驗證：測錯誤輸入與授權寫入；別名重查可讀回。
+- [x] 1.3 提供具名設定查詢與寫入工具。查詢及更新限已確認機構或班別，驗證欄位白名單。 驗證：測錯誤輸入與授權寫入；別名重查可讀回。
   規格依據：[local-records](../../specs/local-records/spec.md)、[local-interfaces](specs/local-interfaces/spec.md)
   前置工作：[local-interfaces 1.1](tasks.md)、[local-records 1.2](../archive/2026-12-07-add-local-records/tasks.md)、[local-interfaces 1.2](tasks.md)。預估範圍：src/mcp/tools/settings.ts、src/mcp/server.ts、tests/settings.spec.ts。
+
+  2026-12-07，macOS 本機 stdio SDK 使用虛構 SQLite 驗證機構及班別別名、MCP 表單逐筆核准、一次性 CLI 與重開讀回。未核准、偽造參數、非法欄位、拒絕、取消、逾時、內容或原值變動均未提交設定。此結果為命令層驗證。
 
 - [ ] 1.4 補齊共用入口註冊。四個 workflow 可由 CLI 與 MCP 到達，所有不可逆操作由本人完成。 驗證：列舉工具並比較兩入口合法與非法輸入結果。
   規格依據：[local-interfaces](specs/local-interfaces/spec.md)

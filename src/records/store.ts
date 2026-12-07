@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { InstitutionRecords, type Institution, type InstitutionShift } from "./institutions.js";
 import { schema } from "./schema.js";
+import { SettingsRecords } from "./settings.js";
 
 export type Category = "register" | "change" | "cancel";
 type State = "prepared" | "ready_for_review" | "pending_verification" | "submitted";
@@ -46,11 +47,13 @@ function defaultFile() {
 export class CaseStore {
   readonly #db: DatabaseSync;
   readonly #institutions: InstitutionRecords;
+  readonly settings: SettingsRecords;
 
   constructor(file = defaultFile(), private readonly now = () => new Date()) {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(file);
     this.#institutions = new InstitutionRecords(this.#db);
+    this.settings = new SettingsRecords(this.#db, this.#institutions);
     try {
       this.#db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
       this.transaction(() => this.#db.exec(schema));

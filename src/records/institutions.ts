@@ -42,10 +42,18 @@ export class InstitutionRecords {
   }
 
   findInstitutions(name?: string): Institution[] {
-    const rows = this.db.prepare("SELECT * FROM institutions ORDER BY code").all() as unknown as Stored<Institution>[];
+    const rows = this.db.prepare("SELECT code, name, aliases, city, district, category FROM institutions ORDER BY code")
+      .all() as unknown as Stored<Institution>[];
     const match = name?.trim();
     return rows.map(row => ({ ...row, aliases: JSON.parse(row.aliases) as string[] }))
       .filter(row => match === undefined || row.name === match || row.aliases.includes(match));
+  }
+
+  findByCode(code: string): Institution | undefined {
+    const row = this.db.prepare("SELECT code, name, aliases, city, district, category FROM institutions WHERE code=?")
+      .get(required(code)) as
+      Stored<Institution> | undefined;
+    return row && { ...row, aliases: JSON.parse(row.aliases) as string[] };
   }
 
   saveShift(code: string, { name, aliases, startTime, endTime }: InstitutionShift) {

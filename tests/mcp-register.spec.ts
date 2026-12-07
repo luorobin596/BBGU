@@ -25,7 +25,7 @@ test("the standard stdio entry lists Register and blocks site use on an unverifi
   client.onerror = error => errors.push(error);
   try {
     await client.connect(transport);
-    expect((await client.listTools()).tools.map(tool => tool.name)).toEqual([call.name]);
+    expect((await client.listTools()).tools.map(tool => tool.name)).toContain(call.name);
     for (const args of [
       { ...call.arguments, url: marker },
       { ...call.arguments, confirmed: true },
