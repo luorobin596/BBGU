@@ -3,7 +3,7 @@
 ## 1. 實作與驗收
 
 - [x] 1.1 本人錄製、審查並交付首份單筆登錄副本。以本人主動交付的去識別化副本做人工走查，下列兩項均通過才勾選。
-  無前置工作，可與[核心建置及專用 Chrome 開發](../add-portal-browser/tasks.md#1-核心起點)並行。錄製和審查依[Codegen 交付規格](../add-portal-browser/specs/portal-browser/spec.md#requirement-codegen-交付)，業務停點依[登錄預覽情境](specs/register/spec.md#scenario-到達預覽)。
+  無前置工作，可與[核心建置及專用 Chrome 開發](../archive/2026-12-07-add-portal-browser/tasks.md#1-核心起點)並行。錄製和審查依[Codegen 交付規格](../../specs/portal-browser/spec.md#requirement-codegen-交付)，業務停點依[登錄預覽情境](specs/register/spec.md#scenario-到達預覽)。
 
   - 覆蓋範圍從本人登入後開始，保留加入一個機構、以「持續」新增一筆完整起訖、核對列表、儲存並到達送審前預覽的操作順序與固定介面文字。附件欄位留白。
   - 本人已逐行審查表單值、定位文字、網址及參數與本機路徑。交付的副本已移除私人值、登入與送審動作，原始錄製由本人在專案外保管。
@@ -19,9 +19,9 @@
   2026-12-01 離線通過同一組五班的核准與審核中重複、部分重疊、起訖相接、跨機構、非有效進度及全部重複不建立申請。本人同意先沿用單頁查詢及 SQLite 已核實時段。已測單頁筆數不足或未取得實際時段時保留待確認。正式查詢欄位及結果由本人依 1.4 核對。
 
 - [x] 1.3 依審查稿準備「持續」單筆到預覽。以替身驗證機構核對、逐筆新增、列表不符、未知頁與逾時，再由本人以需要辦理的案件核對實際頁面至預覽。
-  規格依據：[portal-browser](../add-portal-browser/specs/portal-browser/spec.md)、[register](specs/register/spec.md)
+  規格依據：[portal-browser](../../specs/portal-browser/spec.md)、[register](specs/register/spec.md)
   情境驗收包括機構代碼與非醫事類別、無唯一結果時停止、週一與週三兩筆起訖逐筆核對且不涵蓋週二、儲存確認後直接繼續、同一申請加入第二家機構、附件留白到達預覽，以及區分預覽前提示與正式「送審」。
-  前置工作：[portal-browser 1.2](../add-portal-browser/tasks.md)、[register 1.1](tasks.md)。預估範圍：src/browser/register.ts、tests/register-browser.spec.ts。
+  前置工作：[portal-browser 1.2](../archive/2026-12-07-add-portal-browser/tasks.md)、[register 1.1](tasks.md)。預估範圍：src/browser/register.ts、tests/register-browser.spec.ts。
 
   2026-12-01 本人完成本機正式站驗收。人工登入後，CLI 完成單筆登錄填表、時段核對與儲存，自動進入送審前預覽並回報 `ready_for_review`。
 
@@ -29,7 +29,7 @@
 
 - [x] 1.4 CLI 串接 Register。以 `npm run test:integration` 驗證必填欄位、分組及預查，確認跨機構同筆、獨立兩筆及 `ready_for_review` 後人工可編輯。另驗「間斷」、「選擇」、無實際起訖的重複規則及無效時間均在網站填表前停止，附件請求不讀檔或上傳。
   規格依據：[register](specs/register/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
-  前置工作：[local-records 1.2](../add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。
+  前置工作：[local-records 1.2](../archive/2026-12-07-add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。
 
   2026-12-01 離線通過舊陣列及獨立分組輸入、本機班別補全及差異檢查、兩機構合為一筆、兩組分開準備，並驗證不支援模式、無效起訖與附件均在啟動瀏覽器前停止。待本人核對新 CLI 的單頁預查、逐筆「持續」、附件留白、跨機構同筆、獨立組別各自預覽及 `ready_for_review` 的人工編輯。
 
@@ -48,7 +48,7 @@
   本人隨後確認兩班逐筆顯示在同一份預覽、附件留白，且返回表單修改後可在預覽看到新時段。跨機構同筆與獨立組別各自預覽已由編譯後 CLI 與替身頁面驗收。本任務完成。
 
 - [x] 1.5 核對人工送審與中斷恢復。以替身驗證成功畫面、唯一已送審案件、僅到預覽及未知結果，並驗證暫存庫重啟、雙入口競爭與手改單一時段的結果。關窗、逾時或同案併發均先核對，避免重送。
-  規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)、[local-records](../add-local-records/specs/local-records/spec.md)
+  規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)、[local-records](../../specs/local-records/spec.md)
   情境驗收：以人工修改單次時段 驗證案件與常用早班分別保存。
   前置工作：[register 1.4](tasks.md)。預估範圍：src/workflows/reconcile.ts、src/records/store.ts、tests/reconcile.spec.ts。
 

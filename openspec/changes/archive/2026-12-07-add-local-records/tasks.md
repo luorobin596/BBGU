@@ -4,7 +4,7 @@
 
 - [x] 1.1 持久化送審歷程。記錄預填、送審、待確認與實際時段；關閉重開可讀，重匯同案不重計。 驗證：暫存 SQLite 測試交易失敗、重試與重開。
   規格依據：[local-records](specs/local-records/spec.md)
-  前置工作：[portal-browser 1.1](../add-portal-browser/tasks.md)。預估範圍：src/records/store.ts、src/records/schema.ts、tests/records.spec.ts。
+  前置工作：[portal-browser 1.1](../2026-12-07-add-portal-browser/tasks.md)。預估範圍：src/records/store.ts、src/records/schema.ts、tests/records.spec.ts。
 
   2026-12-01 以虛構資料驗證 SQLite 重開、預填與最終時段分存、狀態歷程、外部案件重匯、交易中途失敗回復與重試。
 

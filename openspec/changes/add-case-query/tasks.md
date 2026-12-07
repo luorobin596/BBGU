@@ -3,10 +3,10 @@
 ## 1. 實作與驗收
 
 - [ ] 1.1 查案及同步歷程。核准快取、指定重查、待確認、分頁與平台外部案件均可正確處理；不確定結果可辨識。 驗證：替身測查案分支，另由本人核對實站查詢與分頁定位。
-  規格依據：[case-query](specs/case-query/spec.md)、[local-records](../add-local-records/specs/local-records/spec.md)
+  規格依據：[case-query](specs/case-query/spec.md)、[local-records](../../specs/local-records/spec.md)
   情境驗收：用一筆五日的手動送件查核一案五日、民國送審日換算、跨次同步去重。
   另驗缺少案件編號和支援日期時先補資料、以日期與登錄類別查審核中及已核准、「未送審」分開查詢、平台拒絕或僅涵蓋部分日期、撤回案件可瀏覽，以及跨頁去重。人工走查記錄實際查詢欄位、日期限制、狀態及分頁結果。
-  前置工作：[portal-browser 1.2](../add-portal-browser/tasks.md)、[local-records 1.1](../add-local-records/tasks.md)。預估範圍：src/browser/query.ts、src/workflows/case-query.ts、tests/query.spec.ts。
+  前置工作：[portal-browser 1.2](../archive/2026-12-07-add-portal-browser/tasks.md)、[local-records 1.1](../archive/2026-12-07-add-local-records/tasks.md)。預估範圍：src/browser/query.ts、src/workflows/case-query.ts、tests/query.spec.ts。
 
   離線查詢與 SQLite 同步已驗證外部草稿、同案送審、核准快取、指定重查、民國送審日期、一案五日、分頁去重及部分範圍。已收到查詢表單及結果列表實錄、六種進度對照與日期限制。CLI 可操作查詢、逐列讀取本頁並保留結果頁。驗收確認查詢流程不觸發列印與下載。
 

@@ -7,8 +7,8 @@
 ## 模組索引及相依
 |模組規格|提供能力|依賴|
 |---|---|---|
-|[local-records](changes/add-local-records/specs/local-records/spec.md)|本機紀錄與設定|無|
-|[portal-browser](changes/add-portal-browser/specs/portal-browser/spec.md)|專用 Chrome 與受控頁面動作|無|
+|[local-records](specs/local-records/spec.md)|本機紀錄與設定|無|
+|[portal-browser](specs/portal-browser/spec.md)|專用 Chrome 與受控頁面動作|無|
 |[case-query](changes/add-case-query/specs/case-query/spec.md)|查案、同步與送審結果核對|records、browser|
 |[register](changes/add-register/specs/register/spec.md)|準備登錄|query、records、browser|
 |[change](changes/add-change/specs/change/spec.md)|準備變更與撤案後重申|query、records、browser、register、cancel|
