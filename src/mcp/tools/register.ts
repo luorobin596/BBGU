@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { openSession, SessionInUseError } from "../../browser/session.js";
+import { createPortalNavigator } from "../../browser/portal.js";
+import { lookupRegisterCode } from "../../browser/register.js";
 import { CaseStore } from "../../records/store.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../../workflows/register-command.js";
 import { parseRegistration, type RegistrationResult } from "../../workflows/register.js";
@@ -22,6 +24,16 @@ export const registerTool = {
   description: "依已核對的機構與時段準備登錄，停在專用 Chrome 的人工預覽。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" },
 };
+
+export const institutionLookupInput = z.strictObject({
+  name: text.max(128), city: text.max(32), district: text.max(32), kind: z.enum(["medical", "other"]),
+  keyword: text.min(2).max(128),
+}).refine(({ name, keyword }) => name.includes(keyword) && !/(醫院|診所)/.test(keyword));
+export const institutionLookupTool = {
+  name: "bbgu_register_lookup_institution",
+  description: "在專用 Chrome 以已核對全名、地區、類別與名稱關鍵字查出唯一機構代碼。",
+  inputSchema: z.toJSONSchema(institutionLookupInput, { target: "draft-07" }) as { type: "object" },
+};
 export function registrationInput(value: unknown) {
   return { input: parseRegistration(input.parse(value)) };
 }
@@ -34,9 +46,48 @@ type Session = Awaited<ReturnType<typeof openSession>>;
 export function createRegistrationRunner(open: () => Promise<Session>, createStore: () => CaseStore) {
   const sessions = new Set<Session>();
   let stopping = false;
+  let lookingUp = false;
+  let lookupSession: Session | undefined;
+
+  function track(session: Session) {
+    sessions.add(session);
+    void session.closed.then(() => {
+      sessions.delete(session);
+      if (lookupSession === session) lookupSession = undefined;
+    });
+  }
+
   return {
+    async lookup({ keyword, ...institution }: z.infer<typeof institutionLookupInput>) {
+      if (stopping) return { status: "failed" };
+      if (lookingUp) return { status: "session_in_use" };
+      lookingUp = true;
+      try {
+        if (!lookupSession) {
+          const opened = await open();
+          if (stopping) {
+            await opened.close();
+            return { status: "failed" };
+          }
+          lookupSession = opened;
+          track(opened);
+        }
+        const page = lookupSession.context.pages()[0];
+        page.setDefaultTimeout(15_000);
+        await createPortalNavigator()(page, "register");
+        const code = await lookupRegisterCode(page, institution, () => {}, keyword);
+        if (!/^[A-Za-z0-9-]{1,32}$/.test(code)) return { status: "needs_institution_confirmation" };
+        return { status: "ok", code };
+      } catch (error) {
+        if (error instanceof SessionInUseError) return { status: "session_in_use" };
+        return { status: "needs_institution_confirmation" };
+      } finally {
+        lookingUp = false;
+      }
+    },
     async prepare(command: ReturnType<typeof registrationInput>): Promise<RegisterReply> {
       if (stopping) return { status: "failed" };
+      if (lookingUp) return { status: "session_in_use" };
       let session: Session | undefined;
       let store: CaseStore;
       try {
@@ -45,7 +96,12 @@ export function createRegistrationRunner(open: () => Promise<Session>, createSto
         return { status: "failed" };
       }
       try {
-        session = await open();
+        session = lookupSession;
+        lookupSession = undefined;
+        if (!session) {
+          session = await open();
+          track(session);
+        }
       } catch (error) {
         try {
           if (!(error instanceof SessionInUseError)) return { status: "failed" };
@@ -69,8 +125,6 @@ export function createRegistrationRunner(open: () => Promise<Session>, createSto
       }
 
       const opened = session;
-      sessions.add(opened);
-      void opened.closed.then(() => sessions.delete(opened));
       return new Promise<RegisterReply>(resolve => {
         const groups: GroupResult[] = [];
         let handedOff = false;

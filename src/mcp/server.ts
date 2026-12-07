@@ -3,7 +3,9 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { toolResult } from "./tool-result.js";
-import { registerTool, registrationInput, type createRegistrationRunner } from "./tools/register.js";
+import {
+  institutionLookupInput, institutionLookupTool, registerTool, registrationInput, type createRegistrationRunner,
+} from "./tools/register.js";
 import { callSettings, isSettingsTool, settingsTools, type SettingsOptions } from "./tools/settings.js";
 
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
@@ -12,9 +14,15 @@ export async function serveMcp(register?: RegistrationRunner, settings?: Setting
   const server = new Server({ name: "bbgu-local", version: "0.1.0" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
   server.onclose = () => { void register?.close(); };
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [registerTool, ...settingsTools] }));
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [registerTool, institutionLookupTool, ...settingsTools] }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId, signal }) => {
     if (isSettingsTool(params.name)) return callSettings(server, settings, params.name, params.arguments, requestId, signal);
+    if (params.name === institutionLookupTool.name) {
+      const input = institutionLookupInput.safeParse(params.arguments);
+      if (!input.success) return toolResult({ status: "invalid_input" }, true);
+      if (!register) return toolResult({ status: "host_unverified" }, true);
+      return toolResult(await register.lookup(input.data));
+    }
     if (params.name !== registerTool.name) return toolResult({ status: "invalid_input" }, true);
     let command: ReturnType<typeof registrationInput>;
     try {

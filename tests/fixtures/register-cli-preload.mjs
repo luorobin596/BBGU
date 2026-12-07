@@ -44,8 +44,11 @@ const queryPage = `
 
 const launch = chromium.launch.bind(chromium);
 const visiblePreview = process.env.BBGU_TEST_VISIBLE_REGISTER === "1";
+const executablePath = process.env.BBGU_TEST_CHROMIUM_EXECUTABLE;
 chromium.launch = async options => {
-  const browser = await launch(visiblePreview ? options : { ...options, channel: "chromium", headless: true });
+  const browser = await launch(visiblePreview ? options : {
+    ...options, channel: "chromium", headless: true, ...(executablePath ? { executablePath } : {}),
+  });
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async options => {
     const context = await newContext(visiblePreview ? { ...options, serviceWorkers: "block" } : options);

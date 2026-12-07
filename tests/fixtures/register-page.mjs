@@ -16,7 +16,10 @@ export const registerPage = `
     document.querySelector('b').onclick=()=>panel.hidden=false;
     result.onclick=()=>panel.hidden=true;
     const names={A:'甲機構',B:'乙機構'};
-    search.oninput=()=>result.textContent=names[search.value]+'('+search.value+')';
+    search.oninput=()=>{
+      const code=Object.keys(names).find(code=>code===search.value || names[code].includes(search.value));
+      result.textContent=code ? names[code]+'('+code+')' : '';
+    };
     let active, dates=[], history=[];
     add.onclick=()=>{
       const row=locations.insertRow(), link=document.createElement('a');

@@ -3,12 +3,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test } from "@playwright/test";
 import { CaseStore } from "../src/records/store";
 
 const server = fileURLToPath(new URL("../dist/mcp/server.js", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/register-mcp.mjs", import.meta.url));
 const marker = "BBGU_PRIVATE_FIXTURE_INPUT";
+const browserEnv = Object.fromEntries(
+  ["PLAYWRIGHT_BROWSERS_PATH", "DISPLAY", "BBGU_TEST_CHROMIUM_EXECUTABLE"].flatMap(name => {
+    const value = process.env[name];
+    return value ? [[name, value]] : [];
+  }),
+);
 const call = {
   name: "bbgu_register_prepare",
   arguments: { groups: [[{ name: "甲機構", code: "A", times: [{
@@ -78,8 +85,7 @@ test("offline stdio Register shares the CLI preview workflow, keeps the browser 
   const client = new Client({ name: "register-preview-test", version: "1.0.0" });
   const transport = new StdioClientTransport({
     command: process.execPath, args: [fixture], env: {
-      BBGU_TEST_DIRECTORY: folder, ...(process.env.PLAYWRIGHT_BROWSERS_PATH ? { PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH } : {}),
-      XDG_CONFIG_HOME: folder, ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY } : {}),
+      BBGU_TEST_DIRECTORY: folder, XDG_CONFIG_HOME: folder, ...browserEnv,
     }, stderr: "pipe",
   });
   const errors: unknown[] = [];
@@ -106,5 +112,71 @@ test("offline stdio Register shares the CLI preview workflow, keeps the browser 
     expect(stderr).toBe("");
   } finally {
     await client.close();
+  }
+});
+
+test("offline stdio Register looks up an unknown institution, saves settings and reuses them in a second session", async ({}, info) => {
+  const folder = info.outputPath("first-use");
+  await mkdir(folder, { recursive: true });
+  const messages: string[] = [];
+  async function connect() {
+    const client = new Client({ name: "register-first-use", version: "1.0.0" }, {
+      capabilities: { elicitation: { form: {} } },
+    });
+    client.setRequestHandler(ElicitRequestSchema, async ({ params }) => {
+      messages.push(params.message);
+      return { action: "accept", content: {} };
+    });
+    const transport = new StdioClientTransport({
+      command: process.execPath, args: [fixture], stderr: "pipe",
+      env: { BBGU_TEST_DIRECTORY: folder, XDG_CONFIG_HOME: folder, ...browserEnv },
+    });
+    await client.connect(transport);
+    return { client, call: async (name: string, args: Record<string, unknown>) =>
+      (await client.callTool({ name: "bbgu_" + name, arguments: args })).structuredContent! };
+  }
+  const first = await connect();
+  try {
+    expect(await first.call("settings_find_institution", { name: "小甲" })).toEqual({ status: "not_found" });
+    const location = { name: "甲機構", city: "臺北市", district: "中正區" };
+    const lookup = await first.call("register_lookup_institution", { ...location, kind: "medical", keyword: "甲機" });
+    expect(lookup).toEqual({ status: "ok", code: "A" });
+    const institutionCode = lookup.code;
+    const institution = await first.call("settings_propose_institution", {
+      institutionCode, aliases: ["小甲"], institution: { ...location, category: "醫事機構" },
+    });
+    expect(await first.call("settings_apply", { requestId: institution.requestId })).toMatchObject({ status: "applied" });
+    const shift = await first.call("settings_propose_shift", {
+      institutionCode, name: "晚班", aliases: ["PM"], startTime: "17:30", endTime: "21:30",
+    });
+    expect(await first.call("settings_apply", { requestId: shift.requestId })).toMatchObject({ status: "applied" });
+    expect(await first.call("register_prepare", { groups: [[{ name: "小甲", times: [{ date: "2027-12-03", shift: "晚班" }] }]] }))
+      .toMatchObject({ status: "ready_for_review" });
+  } finally {
+    await first.client.close();
+  }
+  const second = await connect();
+  try {
+    expect(await second.call("settings_find_institution", { name: "小甲" })).toMatchObject({
+      status: "ok", institution: { code: "A", name: "甲機構" },
+    });
+    expect(await second.call("settings_find_shift", { institutionCode: "A", name: "PM" })).toMatchObject({
+      status: "ok", shift: { startTime: "17:30", endTime: "21:30" },
+    });
+    const preview = await second.call("register_prepare", {
+      groups: [[{ name: "小甲", times: [{ date: "2027-12-05", shift: "PM" }] }]],
+    });
+    expect(preview).toMatchObject({ status: "ready_for_review" });
+    const store = new CaseStore(join(folder, "cases.sqlite"));
+    try {
+      expect(store.read(String(preview.localId))?.prefill).toEqual([{
+        institutionCode: "A", startAt: "2027-12-05T17:30", endAt: "2027-12-05T21:30",
+      }]);
+    } finally {
+      store.close();
+    }
+    expect(messages).toHaveLength(2);
+  } finally {
+    await second.client.close();
   }
 });

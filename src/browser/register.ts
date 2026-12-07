@@ -41,7 +41,9 @@ function escapePattern(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function filterClinic(page: Page, visit: Visit) {
+type Clinic = Omit<Visit, "times">;
+
+async function filterClinic(page: Page, visit: Clinic) {
   const city = cities[visit.city?.replace("台", "臺") ?? ""];
   try {
     if (city) {
@@ -106,7 +108,7 @@ async function verifyTimeInputs(page: Page, interval: Visit["times"][number], re
       await page.locator("#PRD_EDATE_HM").inputValue() !== interval.endTime) throw Error("time_selection_mismatch");
 }
 
-async function findClinic(page: Page, visit: Visit, report: (step: string) => void, location = "") {
+async function findClinic(page: Page, visit: Clinic, report: (step: string) => void, location = "", keyword?: string) {
   checkPortal(page);
   await filterClinic(page, visit);
   report("開啟機構搜尋選單" + location);
@@ -127,7 +129,7 @@ async function findClinic(page: Page, visit: Visit, report: (step: string) => vo
   else await allSearch.first().waitFor();
   const scoped = select2 || await openPanel.count() > 0;
   const search = scoped ? openPanel.locator('input[type="search"]:visible') : allSearch;
-  await search.fill(visit.code || visit.name);
+  await search.fill(visit.code || keyword || visit.name);
 
   report("核對並選取唯一機構候選" + location);
   const options = scoped ? openPanel : page;
@@ -145,10 +147,10 @@ async function findClinic(page: Page, visit: Visit, report: (step: string) => vo
   return { clinic, selected, code };
 }
 
-export async function lookupRegisterCode(page: Page, visit: Visit, report: (step: string) => void) {
+export async function lookupRegisterCode(page: Page, visit: Clinic, report: (step: string) => void, keyword?: string) {
   checkPortal(page);
   await page.getByRole("button", { name: "單筆申請" }).click();
-  return (await findClinic(page, visit, report)).code;
+  return (await findClinic(page, visit, report, "", keyword)).code;
 }
 
 // Call after opening the register section and reconciling the requested shifts.
