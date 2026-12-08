@@ -1,11 +1,13 @@
-import { mkdir, readFile, symlink } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { chmod, cp, mkdir, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test } from "@playwright/test";
-import { stageOpenAiOfflineMarketplace } from "../scripts/package-openai.mjs";
+import { stageOpenAiOfflineMarketplace, stageVerifiedMacosRegisterMarketplace } from "../scripts/package-openai.mjs";
+import { formalRegisterEnabled } from "../src/mcp/register-activation";
 
 test("the offline marketplace's portable manifest starts stdio and saves only approved synthetic settings", async ({}, info) => {
   await mkdir(info.outputDir, { recursive: true });
@@ -52,4 +54,61 @@ test("the offline marketplace's portable manifest starts stdio and saves only ap
   } finally {
     await client.close();
   }
+});
+
+test("the verified macOS deployment resolves only the installed protected entry", async ({}, info) => {
+  const cacheRoot = info.outputPath("cache");
+  const installed = join(cacheRoot, "bbgu-register-production", "bbgu", "0.1.0");
+  const marketplace = info.outputPath("staged-market");
+  const staged = join(marketplace, "plugins", "bbgu");
+  await mkdir(join(cacheRoot, "bbgu-register-production", "bbgu"), { recursive: true });
+  const node = await realpath(process.execPath);
+  if (process.platform === "darwin") {
+    expect(await stageVerifiedMacosRegisterMarketplace(marketplace)).toBe(staged);
+    const catalog = JSON.parse(await readFile(join(marketplace, ".agents/plugins/marketplace.json"), "utf8"));
+    expect(catalog.plugins).toEqual([expect.objectContaining({
+      name: "bbgu", source: { source: "local", path: "./plugins/bbgu" },
+      policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" },
+    })]);
+    const manifest = JSON.parse(await readFile(join(staged, "plugin.json"), "utf8"));
+    expect(manifest).toMatchObject({ name: "bbgu", extensions: { "com.openai": { interface: { displayName: "BBGU" } } } });
+    const app = JSON.parse(await readFile(join(staged, "package.json"), "utf8"));
+    const config = JSON.parse(await readFile(join(staged, "mcp.json"), "utf8"));
+    expect(config.mcpServers.bbgu).toMatchObject({
+      type: "stdio", command: node, args: ["${PLUGIN_ROOT}/dist/mcp/server.js"],
+    });
+    const client = new Client({ name: "uninstalled-package-test", version: "1.0.0" });
+    await symlink(fileURLToPath(new URL("../node_modules", import.meta.url)), join(staged, "node_modules"), "junction");
+    expect(app.bin).toEqual({ bbgu: "dist/cli/index.js" });
+    expect(spawnSync(join(staged, app.bin.bbgu), ["--help"], { encoding: "utf8" }))
+      .toMatchObject({ status: 0, stdout: expect.stringContaining("BBGU\nUsage: bbgu") });
+    const alias = info.outputPath("linked plugin");
+    await symlink(staged, alias, "junction");
+    try {
+      await client.connect(new StdioClientTransport({
+        command: node, args: [join(alias, "dist/mcp/server.js")], cwd: alias, stderr: "pipe",
+      }));
+      expect(await client.callTool({ name: "bbgu_register_launch_receipt",
+        arguments: { localId: "c76958bf-94bf-4307-b1d8-a3e26b289186" } }))
+        .toMatchObject({ structuredContent: { status: "host_unverified" } });
+    } finally {
+      await client.close();
+    }
+    await cp(staged, installed, { recursive: true, filter: file => !file.endsWith("/node_modules") });
+  } else {
+    await mkdir(join(installed, "dist/mcp"), { recursive: true });
+    await mkdir(join(installed, "dist/cli"), { recursive: true });
+    await writeFile(join(installed, "dist/mcp/server.js"), "");
+    await writeFile(join(installed, "dist/cli/register-launch.js"), "");
+    await writeFile(join(installed, "register-activation.json"), JSON.stringify({
+      host: "macos-codex-local-ask-for-approval", node,
+    }), { mode: 0o600 });
+  }
+  await mkdir(join(installed, "node_modules"));
+  const paths = { platform: "darwin" as const, packageRoot: installed, cacheRoot, node };
+  expect(formalRegisterEnabled(paths)).toBe(true);
+  expect(formalRegisterEnabled({ ...paths, platform: "linux" })).toBe(false);
+  expect(formalRegisterEnabled({ ...paths, packageRoot: staged })).toBe(false);
+  await chmod(join(installed, "register-activation.json"), 0o666);
+  expect(formalRegisterEnabled(paths)).toBe(false);
 });

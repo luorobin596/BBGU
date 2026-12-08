@@ -7,15 +7,23 @@ import {
   institutionLookupInput, institutionLookupTool, registerTool, registrationInput, type createRegistrationRunner,
 } from "./tools/register.js";
 import { callSettings, isSettingsTool, settingsTools, type SettingsOptions } from "./tools/settings.js";
+import { callRegisterLaunch, registerLaunchReceiptTool, registerLaunchTool, type RegisterLaunchOptions } from "./tools/register-launch.js";
+import { formalRegisterEnabled } from "./register-activation.js";
+import { CaseStore, defaultCaseFile } from "../records/store.js";
 
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
 
-export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions) {
+export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions) {
   const server = new Server({ name: "bbgu-local", version: "0.1.0" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
   server.onclose = () => { void register?.close(); };
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [registerTool, institutionLookupTool, ...settingsTools] }));
+  const registrationTools = launch ? [registerLaunchTool, registerLaunchReceiptTool]
+    : [registerTool, institutionLookupTool, registerLaunchTool, registerLaunchReceiptTool];
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...registrationTools, ...settingsTools] }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId, signal }) => {
+    if (params.name === registerLaunchTool.name || params.name === registerLaunchReceiptTool.name) {
+      return callRegisterLaunch(server, launch, params.name, params.arguments, requestId, signal);
+    }
     if (isSettingsTool(params.name)) return callSettings(server, settings, params.name, params.arguments, requestId, signal);
     if (params.name === institutionLookupTool.name) {
       const input = institutionLookupInput.safeParse(params.arguments);
@@ -43,9 +51,14 @@ export async function serveMcp(register?: RegistrationRunner, settings?: Setting
   return server;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+const isMain = import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href);
+if (isMain) {
   try {
-    await serveMcp();
+    if (formalRegisterEnabled()) {
+      await serveMcp(undefined, { file: defaultCaseFile() }, { createStore: () => new CaseStore() });
+    } else {
+      await serveMcp();
+    }
   } catch {
     process.stderr.write("BBGU_MCP_START_FAILED\n");
     process.exitCode = 1;

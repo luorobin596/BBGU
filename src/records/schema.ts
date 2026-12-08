@@ -55,4 +55,23 @@ export const schema = `
     claim TEXT,
     result TEXT
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS register_launches (
+    localId TEXT PRIMARY KEY,
+    fingerprint TEXT NOT NULL,
+    grantDigest TEXT NOT NULL,
+    expiresAt INTEGER NOT NULL,
+    acceptedAt TEXT,
+    input TEXT
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS register_launch_cases (
+    launchId TEXT NOT NULL REFERENCES register_launches(localId),
+    groupIndex INTEGER NOT NULL,
+    caseId TEXT NOT NULL UNIQUE REFERENCES cases(localId),
+    PRIMARY KEY (launchId, groupIndex)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS register_launch_stops (
+    localId TEXT PRIMARY KEY REFERENCES register_launches(localId),
+    step TEXT NOT NULL,
+    code TEXT NOT NULL
+  ) STRICT;
 `;

@@ -11,8 +11,8 @@
   前置工作：[portal-browser 1.3](../archive/2026-12-07-add-portal-browser/tasks.md)、[local-records 1.1](../archive/2026-12-07-add-local-records/tasks.md)。變更涵蓋 MCP 核准與 CLI 執行入口、桌面 Plugin 封裝及宿主權限驗證。
 
 - [x] 1.2 公開受控的 Register MCP 工具。驗證 Schema 並與 CLI 共用 Workflow；stdout 合規、預覽視窗留存、錯誤遮蔽。 驗證：stdio 整合測試與敏感字串檢查。
-  規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../../specs/portal-browser/spec.md)、[register](../add-register/specs/register/spec.md)
-  前置工作：[register 1.5](../add-register/tasks.md)。預估範圍：src/mcp/server.ts、src/mcp/tools/register.ts、tests/mcp-register.spec.ts。
+  規格依據：[local-interfaces](specs/local-interfaces/spec.md)、[portal-browser](../../specs/portal-browser/spec.md)、[register](../../specs/register/spec.md)
+  前置工作：[register 1.5](../archive/2026-12-08-add-register/tasks.md)。預估範圍：src/mcp/server.ts、src/mcp/tools/register.ts、tests/mcp-register.spec.ts。
 
   雲端 stdio 整合已驗證具名 Register 工具、輸入 Schema、遮蔽結果、預覽留存及重入防重。標準入口在宿主未驗收時回傳 `host_unverified`。
 
@@ -22,7 +22,7 @@
 
   替身頁面確認 MCP 回傳 `ready_for_review` 與本機識別碼，保留同一預覽。重複呼叫回傳同一識別碼及 `pending_verification`。CLI 可跨機構同筆及分組預覽，預覽可人工編輯，關窗重跑先核對。虛構上游錯誤只回傳 `failed`，工具回覆與 stderr 無原始錯誤或測試標記。核對與回填 8 項通過，涵蓋重啟、保留原預填與班別，以及證據不足或矛盾時拒絕補記。
 
-  前置工作 [登錄 1.5](../add-register/tasks.md) 已記錄本人完成本機補記。此次 MCP 驗收全程使用虛構資料。標準入口仍回傳 `host_unverified`，正式站的桌面接入及預覽交接留待 [平台封裝 1.1](../add-platform-packaging/tasks.md) 驗收。
+  前置工作 [登錄 1.5](../archive/2026-12-08-add-register/tasks.md) 已記錄本人完成本機補記。此次 MCP 驗收全程使用虛構資料。標準入口仍回傳 `host_unverified`，正式站的桌面接入及預覽交接留待 [平台封裝 1.1](../add-platform-packaging/tasks.md) 驗收。
 
   已在同一個本機測試 Plugin 安裝 0.2.1，沿用既有診斷工具並加入離線 Register stdio 入口。測試入口使用獨立的虛構案件 SQLite 與既有替身頁面，桌面驗收使用可見的專用 Chrome。命令層從封裝清單啟動成功、列出 `bbgu_register_prepare` 並拒絕無效輸入。
 

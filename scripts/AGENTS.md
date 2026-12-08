@@ -7,4 +7,6 @@
 
 - [封裝前檢查](package-preflight.mjs)。建置後執行 `node scripts/package-preflight.mjs <新目錄>` 可產生離線驗證用內容。
 - [OpenAI Register 封裝](package-openai.mjs)。建置後使用 `--offline <新市集目錄> <新虛構資料絕對路徑>` 產生桌面離線套件。啟動前在外層 `plugins/bbgu-register-offline` 安裝鎖定的執行期依賴。正式站候選包省略 `--offline`，未驗證的標準業務入口回傳 `host_unverified`。
+- 同一腳本的 `--verified-macos-register <新套件目錄>` 封裝已驗收的 macOS Codex 本機 Ask for approval 配置，固定建置時所用的 Node 絕對路徑。須安裝執行期依賴，並由本人在已驗收配置使用安裝後的套件。標記文件記錄這項部署決定，宿主的有效權限依 [隔離驗收](../openspec/changes/add-local-interfaces/tasks.md#macos-codex-020-桌面實測) 核實。啟動回執之後的遮蔽停止原因保存在本機 SQLite 的 `register_launch_stops`，以本機識別碼核對。
+- 使用 `--verified-macos-register-marketplace <新市集目錄>` 產生 BBGU 本機市集及套件。在 `plugins/bbgu` 安裝鎖定的執行期依賴。封裝隨附 [macOS 安裝與驗收說明](../platforms/openai/INSTALL-macOS.md)。
 - [桌面診斷封裝](package-preflight.mjs)。建置後以 `node dist/cli/diagnostic-write.js --init <全新虛構資料目錄>` 建立測試資料，資料目錄須使用絕對路徑。執行 `node scripts/package-preflight.mjs --desktop-diagnostics <新套件目錄> <虛構資料目錄>`，再於套件內的 `payload` 安裝鎖定的執行期依賴。桌面隔離驗收使用一般工具無法寫入的安裝副本與資料目錄，並沿用 `bbgu-safe-output-probe` 的 Plugin 名稱。

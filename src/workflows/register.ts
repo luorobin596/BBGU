@@ -89,11 +89,11 @@ export function pendingRegistrationIds(store: CaseStore, groups: ConfirmedVisit[
 }
 
 export async function resolveRegistration(groups: RequestedVisit[][], store: CaseStore,
-  lookupCode: (visit: Visit) => Promise<string>): Promise<ConfirmedVisit[][]> {
+  lookupCode: (visit: Visit) => Promise<string>, useSavedSettings = true): Promise<ConfirmedVisit[][]> {
   // Validate every group and resolve saved shifts before doing a platform lookup.
   const resolved = groups.map(group => group.map(request => {
     const { code, name } = request;
-    const matches = store.findInstitutions(name).filter(institution => !code || institution.code === code);
+    const matches = useSavedSettings ? store.findInstitutions(name).filter(institution => !code || institution.code === code) : [];
     if (matches.length > 1) throw Error("ambiguous_clinic_codes");
     const institution = matches[0];
     const knownCode = code ?? institution?.code;
@@ -145,11 +145,12 @@ interface RegistrationActions {
   review?: () => Promise<void>;
   report?: (result: RegistrationResult) => void;
   interrupted?: () => boolean;
+  launchId?: string;
 }
 
 export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[][], actions: RegistrationActions) {
   const results: RegistrationResult[] = [];
-  for (const visits of groups) {
+  for (const [groupIndex, visits] of groups.entries()) {
     if (actions.interrupted?.()) break;
     const seen = new Set<string>();
     const requests = visits.flatMap(visit => visit.times.flatMap(time => {
@@ -189,7 +190,8 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
       continue;
     }
     if (actions.interrupted?.()) break;
-    const claim = store.claimRegistration(clear.map(request => request.shift), checkedThrough);
+    const launch = actions.launchId ? { localId: actions.launchId, groupIndex } : undefined;
+    const claim = store.claimRegistration(clear.map(request => request.shift), checkedThrough, launch);
     if (!claim.localId) {
       await recover(claim.existing);
       continue;
@@ -206,14 +208,16 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
       actions.report?.({ ...result });
     } catch {
       store.mark(claim.localId, "pending_verification", true);
-      result.status = await actions.recover?.(claim.localId) ?? "pending_verification";
+      if (!actions.launchId) result.status = await actions.recover?.(claim.localId) ?? "pending_verification";
+      else result.status = "pending_verification";
       actions.report?.(result);
       continue;
     }
     if (!actions.review) continue;
     await actions.review().catch(() => {});
     store.mark(claim.localId, "pending_verification", true);
-    result.status = await actions.recover?.(claim.localId) ?? "pending_verification";
+    result.status = actions.launchId ? "pending_verification"
+      : await actions.recover?.(claim.localId) ?? "pending_verification";
     actions.report?.(result);
   }
   return results;

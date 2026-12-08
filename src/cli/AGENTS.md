@@ -4,4 +4,5 @@
 
 - [CLI 指令派送](index.ts)
 - [登錄與人工交接](register.ts)
+- [接收正式站啟動指示並持有 Chrome](register-launch.ts)
 - [格式化查詢摘要與遮蔽案件編號](query-summary.ts)

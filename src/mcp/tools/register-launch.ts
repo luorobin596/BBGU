@@ -1,0 +1,117 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { ErrorCode, McpError, type RequestId } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { CaseStore } from "../../records/store.js";
+import type { RegisterLaunchGrant } from "../../records/register-launches.js";
+import { launchInput, launchReceiptInput, parseLaunchInput } from "../../workflows/register-launch-input.js";
+import { toolResult } from "../tool-result.js";
+
+export const registerLaunchTool = {
+  name: "bbgu_register_launch",
+  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。回傳啟動回執。",
+  inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
+};
+export const registerLaunchReceiptTool = {
+  name: "bbgu_register_launch_receipt",
+  description: "在回覆中斷時查回原本機識別碼的啟動回執。",
+  inputSchema: z.toJSONSchema(launchReceiptInput, { target: "draft-07" }) as { type: "object" },
+};
+
+const worker = fileURLToPath(new URL("../../cli/register-launch.js", import.meta.url));
+
+export function dispatchRegisterLaunch(grant: RegisterLaunchGrant) {
+  const child = spawn(process.execPath, [worker], {
+    detached: true, stdio: ["pipe", "ignore", "ignore"],
+    env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+  });
+  let failed = false;
+  child.on("error", () => { failed = true; });
+  child.stdin.on("error", () => { failed = true; });
+  child.stdin.end(JSON.stringify(grant));
+  child.unref();
+  return () => failed || child.exitCode !== null || child.signalCode !== null;
+}
+
+type LaunchOptions = {
+  createStore: () => CaseStore;
+  dispatch?: typeof dispatchRegisterLaunch;
+  confirmationTimeout?: number;
+  handoffTimeout?: number;
+};
+export type RegisterLaunchOptions = LaunchOptions;
+
+function approvalSummary(groups: ReturnType<typeof parseLaunchInput>["groups"]) {
+  return groups.flatMap((group, index) => group.flatMap(visit => [
+    [`第 ${index + 1} 組`, visit.name, visit.code ?? "代碼待正式站核對", visit.city, visit.district,
+      visit.kind === "medical" ? "醫事機構" : visit.kind === "other" ? "非醫事機構" : undefined]
+      .filter(Boolean).join(" / "),
+    ...visit.times.map(t => `${t.startDate} ${t.startTime} 至 ${t.endDate} ${t.endTime}`),
+  ])).join("\n");
+}
+
+export async function callRegisterLaunch(server: Server, options: LaunchOptions | undefined,
+  name: string, args: unknown, callId: RequestId, signal: AbortSignal) {
+  let request: ReturnType<typeof parseLaunchInput> | undefined;
+  let localId: string;
+  try {
+    if (name === registerLaunchReceiptTool.name) {
+      ({ localId } = launchReceiptInput.parse(args));
+    } else {
+      request = parseLaunchInput(args);
+      localId = request.localId ?? randomUUID();
+    }
+  } catch {
+    return toolResult({ status: "invalid_input" }, true);
+  }
+  if (!options) return toolResult({ status: "host_unverified" }, true);
+
+  let store: CaseStore | undefined;
+  try {
+    store = options.createStore();
+    const launches = store.registerLaunches;
+    const receipt = launches.receipt(localId, request?.snapshot);
+    if (!request || receipt.status === "accepted" || receipt.status === "request_mismatch") return toolResult(receipt);
+    if (receipt.status !== "not_found") return toolResult({ status: "request_closed", localId });
+
+    const grant = launches.begin(localId, request.snapshot, Date.now() + 5 * 60_000);
+    if (!grant) return toolResult({ status: "request_closed", localId });
+    try {
+      const summary = approvalSummary(request.groups);
+      for (const action of ["啟動正式站網頁自動化", "保存本次登錄申請至本機"]) {
+        if (signal.aborted) return toolResult({ status: "cancelled", localId });
+        const decision = await server.elicitInput({
+          mode: "form",
+          message: `核准${action}\n${localId}\n${summary}`,
+          requestedSchema: { type: "object", properties: {} },
+        }, { relatedRequestId: callId, signal, timeout: options.confirmationTimeout ?? 55_000 });
+        if (decision.action === "decline") return toolResult({ status: "declined", localId });
+        if (decision.action !== "accept" || signal.aborted) return toolResult({ status: "cancelled", localId });
+      }
+
+      const exited = (options.dispatch ?? dispatchRegisterLaunch)(grant);
+      const until = Date.now() + (options.handoffTimeout ?? 5_000);
+      do {
+        const result = launches.receipt(localId);
+        if (result.status === "accepted") return toolResult(result);
+        if (exited() || signal.aborted) break;
+        await delay(30);
+      } while (Date.now() < until);
+      launches.revoke(localId);
+      const result = launches.receipt(localId);
+      return toolResult(result.status === "accepted" ? result : { status: "handoff_failed", localId });
+    } catch (error) {
+      const timedOut = error instanceof McpError && error.code === ErrorCode.RequestTimeout;
+      return toolResult({ status: timedOut ? "confirmation_timeout" : "launch_failed", localId }, true);
+    } finally {
+      launches.revoke(localId);
+    }
+  } catch {
+    return toolResult({ status: "launch_failed", localId }, true);
+  } finally {
+    store?.close();
+  }
+}

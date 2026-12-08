@@ -167,9 +167,11 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     const timeLinks = page.getByRole("link", { name: "時間輸入" });
     const existingLinks = await timeLinks.count();
     report("新增被支援機構");
+    checkPortal(page);
     await page.getByRole("button", { name: "新增", exact: true }).click();
     report("確認新增被支援機構");
-    await page.getByRole("button", { name: "確定" }).click();
+    checkPortal(page);
+    await page.getByRole("button", { name: "確定", exact: true }).click();
     report("等待新增機構的「時間輸入」連結");
     await timeLinks.nth(existingLinks).waitFor();
 
@@ -201,8 +203,10 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
       await page.locator("#PRD_EDATE_HM").selectOption(t.endTime);
       await verifyTimeInputs(page, t, report);
       report("新增並確認支援時段");
+      checkPortal(page);
       await page.getByRole("button", { name: "新增時間" }).click();
-      await page.getByRole("button", { name: "確定" }).click();
+      checkPortal(page);
+      await page.getByRole("button", { name: "確定", exact: true }).click();
       let added = page.getByRole("row").filter({ hasNot: page.getByRole("link", { name: "時間輸入", exact: true }) });
       for (const date of [t.startDate, t.endDate]) {
         added = added.filter({ hasText: datePattern(date) });
@@ -214,11 +218,14 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
       await added.waitFor();
     }
     report("儲存機構時段");
+    checkPortal(page);
     await page.getByRole("button", { name: "儲存" }).click();
     report("確認儲存機構時段");
-    await page.getByRole("button", { name: "確定" }).click();
+    checkPortal(page);
+    await page.getByRole("button", { name: "確定", exact: true }).click();
   }
   report("進入送審前預覽");
+  checkPortal(page);
   await page.getByRole("button", { name: "請預覽確認內容無誤於下一步驟進行送審" }).click();
   report("確認已到達人工預覽");
   await page.getByRole("button", { name: "送審" }).waitFor();

@@ -15,14 +15,14 @@ Antigravity CLI、Antigravity App、Codex CLI、ChatGPT Desktop 共用同源四�
 
 ## Risks / Trade-offs
 
-- 安裝或 schema 驗證成功不能證明日曆與本機執行權限可用。四個客戶端在 macOS、Windows 分項驗收。
+- 本機執行權限需在各桌面宿主實測。四個客戶端在 macOS、Windows 分項驗收。
 
 ## 操作細節與驗收依據
 
 同一份 skills/ 與編譯後 MCP 程式供兩個平台套件使用。每個業務 Skill 說明適用情境、參數、工具、回傳、錯誤與人工停點。頁面 locator 與確定性的業務驗證只在程式維護。
 Antigravity 套件以 plugin.json、mcp_config.json、skills/ 及本機執行檔組成，執行 agy plugin validate --strict。OpenAI 可攜格式採根目錄 plugin.json 與 mcp.json，分別通過官方 Schema，stdio 以 Plugin 根目錄解析啟動位置。封裝產物放在 dist。第一版私下提供本機套件或私有倉庫安裝途徑；公開上架不列交付。
 Setup 及 Doctor 使用明確入口。Setup 檢查 Node、Chrome、初始化相依套件與獨立 Profile；Doctor 檢查 MCP 啟動、資料權限、Chrome 與平台設定，不做任何申報。套件升級應沿用固定 SQLite 路徑；Profile 與資料庫有獨立的讀取權限。用虛構資料測試 Agent 檔案、終端及瀏覽器工具的有效權限，通過隔離後才啟用正式站。
-逐一驗收 Antigravity CLI、Antigravity App、Codex CLI、ChatGPT Desktop 在 macOS 和 Windows 的私下安裝、重啟、列出同一套工具與呼叫無副作用診斷。記錄客戶端版本、安裝途徑與結果；Schema 通過不代表客戶端實測通過。第一個端到端案例在 macOS 桌面客戶端驗收 Google 日曆授權與 Register。日曆由 Agent 所在環境提供，其可用性按客戶端驗證。全程排除模擬網站與自動正式送件。
+逐一驗收 Antigravity CLI、Antigravity App、Codex CLI、ChatGPT Desktop 在 macOS 和 Windows 的私下安裝、重啟、列出同一套工具與呼叫無副作用診斷。記錄客戶端版本、安裝途徑與實測結果。第一個端到端案例在 macOS Codex 本機模式以內建 Ask for approval 驗收從文字班表、首次設定到人工預覽，並核對跨對話設定重用。圖片辨識與日曆連線由宿主提供，桌面驗收從提供班表資料開始。正式站案例停在人工預覽。macOS ChatGPT Work 本機模式與 Windows 桌面 Codex 本機模式在最終跨端交付階段各自驗收。
 官方參考：https://antigravity.google/docs/build-plugins/ 、https://developers.openai.com/plugins/build/plugins 、https://developers.openai.com/plugins/deploy/desktop-only 。
 
 ### 一般使用者的安裝驗收

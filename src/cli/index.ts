@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { querySummaryLines } from "./query-summary.js";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";

@@ -89,9 +89,9 @@ BBGU SHALL 同一意圖由多個入口同時執行或重試時，工作流程須
 
 ### Requirement: 交接識別與診斷輸出
 
-BBGU SHALL 以不含敏感資料的執行識別回傳 ready_for_review，保持同一 Chrome 工作階段。
+BBGU SHALL 以不含敏感資料的執行識別回傳交接狀態，並在預覽時保持同一 Chrome 工作階段。正式站桌面 Register 依 [Register 正式站啟動交接](../../../add-register-portal-handoff/specs/register/spec.md) 回傳本機交付回執。
 
 #### Scenario: CLI 或 MCP 觸發相同業務流程
 
 - **WHEN** 完成填表或遇到上游錯誤
-- **THEN** 兩入口得到一致的業務狀態。MCP 的 stdout 限協議傳輸，成功、錯誤、逾時與日誌均僅輸出允許欄位。
+- **THEN** 兩入口使用一致的業務規則。CLI 可顯示 `ready_for_review`，正式站桌面 Register MCP 僅回傳本機交付與保存結果。MCP 的 stdout 限協議傳輸，成功、錯誤、逾時與日誌均僅輸出允許欄位。

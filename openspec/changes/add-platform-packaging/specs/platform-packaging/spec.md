@@ -24,7 +24,12 @@ BBGU SHALL 以明確 Setup 補齊相依、建立 Profile；Doctor 可獨立診�
 
 ### Requirement: 首次桌面驗收
 
-BBGU SHALL 先在 macOS 的 ChatGPT Desktop 驗收授權 Google 日曆至人工預覽，並逐配置依 [本機介面規格](../../../add-local-interfaces/specs/local-interfaces/spec.md) 驗證有效隔離，通過後才驗收 Agent 正式站流程。
+BBGU SHALL 先在 macOS ChatGPT Desktop 的 Codex 本機模式，以內建 **Ask for approval** 驗收從使用者提供班表、確認與保存設定到人工預覽的流程，並驗證跨對話設定重用。各配置須依 [本機介面規格](../../../add-local-interfaces/specs/local-interfaces/spec.md) 通過有效隔離，才可驗收 Agent 正式站流程。
+
+#### Scenario: 最終跨端交付
+
+- **WHEN** 進入最後一階段的跨端交付驗收
+- **THEN** 各自驗收 macOS ChatGPT Work 本機模式與 Windows 桌面 Codex 本機模式，並記錄各配置的結果。
 
 #### Scenario: 驗收私下安裝或切換執行目錄
 

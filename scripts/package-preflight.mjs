@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -28,6 +28,7 @@ export async function stagePackagePayload(destination, source = root) {
     await mkdir(dirname(target), { recursive: true });
     await copyFile(join(source, from), target);
   }
+  await chmod(join(destination, "dist", "cli", "index.js"), 0o755);
 }
 
 export async function stageDesktopDiagnostics(destination, fixture) {

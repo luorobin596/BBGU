@@ -11,6 +11,18 @@ async function writeJson(file, value) {
   await writeFile(file, JSON.stringify(value, null, 2) + "\n");
 }
 
+async function writeMarketplace(destination, name, displayName, plugin) {
+  const marketplace = join(destination, ".agents", "plugins");
+  await mkdir(marketplace, { recursive: true });
+  await writeJson(join(marketplace, "marketplace.json"), {
+    name, interface: { displayName },
+    plugins: [{
+      name: plugin, source: { source: "local", path: "./plugins/" + plugin },
+      policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" }, category: "Productivity",
+    }],
+  });
+}
+
 export async function stageOpenAiOfflineMarketplace(destination, dataDirectory) {
   if (!isAbsolute(dataDirectory)) throw Error("invalid_fixture_path");
   await mkdir(destination);
@@ -28,7 +40,7 @@ export async function stageOpenAiOfflineMarketplace(destination, dataDirectory) 
   const manifestPath = join(pluginPath, "plugin.json");
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   await writeJson(manifestPath, {
-    ...manifest, name: pluginName,
+    ...manifest, name: pluginName, extensions: undefined,
     description: "以虛構機構、SQLite 和替身頁面驗收 BBGU 設定及登錄預覽。",
   });
   await writeJson(join(pluginPath, "mcp.json"), {
@@ -41,17 +53,39 @@ export async function stageOpenAiOfflineMarketplace(destination, dataDirectory) 
       },
     },
   });
-  const marketplace = join(destination, ".agents", "plugins");
-  await mkdir(marketplace, { recursive: true });
-  await writeJson(join(marketplace, "marketplace.json"), {
-    name: "bbgu-register-acceptance",
-    interface: { displayName: "BBGU 離線驗收" },
-    plugins: [{
-      name: pluginName, source: { source: "local", path: "./plugins/" + pluginName },
-      policy: { installation: "AVAILABLE", authentication: "ON_INSTALL" }, category: "Productivity",
-    }],
-  });
+  await writeMarketplace(destination, "bbgu-register-acceptance", "BBGU 離線驗收", pluginName);
   return pluginPath;
+}
+
+export async function stageVerifiedMacosRegister(destination) {
+  if (process.platform !== "darwin") throw Error("invalid_register_host");
+  await stagePackagePayload(destination);
+  const node = await realpath(process.execPath);
+  const configPath = join(destination, "mcp.json");
+  const config = JSON.parse(await readFile(configPath, "utf8"));
+  config.mcpServers.bbgu.command = node;
+  await writeJson(configPath, config);
+  await writeFile(join(destination, "register-activation.json"), JSON.stringify({
+    host: "macos-codex-local-ask-for-approval", node,
+  }) + "\n", { flag: "wx", mode: 0o600 });
+}
+
+export async function stageVerifiedMacosRegisterMarketplace(destination) {
+  if (process.platform !== "darwin") throw Error("invalid_register_host");
+  await mkdir(destination);
+  await mkdir(join(destination, "plugins"));
+  const name = "bbgu";
+  const plugin = join(destination, "plugins", name);
+  await stageVerifiedMacosRegister(plugin);
+  const file = join(plugin, "plugin.json");
+  const manifest = JSON.parse(await readFile(file, "utf8"));
+  await writeJson(file, {
+    ...manifest,
+    description: "在已驗收的 macOS Codex 本機環境準備 BBGU 支援登錄至人工預覽。",
+  });
+  await writeMarketplace(destination, "bbgu-register-production", "BBGU", name);
+  await copyFile(join(repository, "platforms", "openai", "INSTALL-macOS.md"), join(destination, "INSTALL.md"));
+  return plugin;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -59,11 +93,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     if (first === "--offline" && second && third && !extra.length) {
       await stageOpenAiOfflineMarketplace(resolve(second), third);
+    } else if (first === "--verified-macos-register" && second && !third) {
+      await stageVerifiedMacosRegister(resolve(second));
+    } else if (first === "--verified-macos-register-marketplace" && second && !third) {
+      await stageVerifiedMacosRegisterMarketplace(resolve(second));
     } else if (first && !first.startsWith("-") && !second) {
       await stagePackagePayload(resolve(first));
     } else {
       process.stderr.write("Usage: node scripts/package-openai.mjs <new-plugin-directory>\n");
       process.stderr.write("       node scripts/package-openai.mjs --offline <new-marketplace-root> <new-absolute-fixture-directory>\n");
+      process.stderr.write("       node scripts/package-openai.mjs --verified-macos-register <new-plugin-directory>\n");
+      process.stderr.write("       node scripts/package-openai.mjs --verified-macos-register-marketplace <new-marketplace-root>\n");
       process.exitCode = 2;
     }
   } catch {

@@ -23,7 +23,7 @@ export async function checkRegistrationWithSessionInUse(store: CaseStore, comman
 
 export async function runRegisterCommand(context: BrowserContext, store: CaseStore, command: RegistrationCommand,
   report: (step: string) => void, failed: (error: unknown, step: string) => void,
-  publish: (result: RegistrationResult) => void) {
+  publish: (result: RegistrationResult) => void, launch?: { localId: string; reviewTimeout?: number }) {
   let closed = false;
   context.once("close", () => { closed = true; });
   const control = context.pages()[0] ?? await context.newPage();
@@ -72,7 +72,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
       failed(error, step);
       throw Error("register_lookup_failed");
     }
-  });
+  }, !launch);
   await runRegistration(store, groups, {
     search: query => {
       const dates = query.dates;
@@ -98,13 +98,14 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
       if (!reviewPage) return;
       const page = reviewPage;
       if (!page.isClosed()) {
-        await page.waitForEvent("close", { timeout: 600_000 }).catch(() => {});
+        await page.waitForEvent("close", { timeout: launch?.reviewTimeout ?? 600_000 }).catch(() => {});
         // Keep the current form available and avoid opening another Register
         // application in the same portal session while it is still in use.
         if (!page.isClosed()) interrupted = true;
       }
     },
-    interrupted: () => interrupted || closed,
+    interrupted: () => interrupted || closed || (launch !== undefined && control.isClosed()),
     report: publish,
+    launchId: launch?.localId,
   });
 }

@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { InstitutionRecords, type Institution, type InstitutionShift } from "./institutions.js";
 import { schema } from "./schema.js";
 import { SettingsRecords } from "./settings.js";
+import { RegisterLaunchRecords } from "./register-launches.js";
 
 export type Category = "register" | "change" | "cancel";
 type State = "prepared" | "ready_for_review" | "pending_verification" | "submitted";
@@ -36,7 +37,7 @@ interface CaseRow {
   createdAt: string;
 }
 
-function defaultFile() {
+export function defaultCaseFile() {
   const base = process.platform === "win32"
     ? process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local")
     : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
@@ -48,12 +49,14 @@ export class CaseStore {
   readonly #db: DatabaseSync;
   readonly #institutions: InstitutionRecords;
   readonly settings: SettingsRecords;
+  readonly registerLaunches: RegisterLaunchRecords;
 
-  constructor(file = defaultFile(), private readonly now = () => new Date()) {
+  constructor(file = defaultCaseFile(), private readonly now = () => new Date()) {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(file);
     this.#institutions = new InstitutionRecords(this.#db);
     this.settings = new SettingsRecords(this.#db, this.#institutions);
+    this.registerLaunches = new RegisterLaunchRecords(this.#db);
     try {
       this.#db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
       this.transaction(() => this.#db.exec(schema));
@@ -132,12 +135,14 @@ export class CaseStore {
         .map(row => String(row.localId))))];
   }
 
-  claimRegistration(intervals: Interval[], checkedThrough: number) {
+  claimRegistration(intervals: Interval[], checkedThrough: number, launch?: { localId: string; groupIndex: number }) {
     if (!intervals.length) throw Error("missing_intervals");
     return this.transaction(() => {
       const existing = this.findOpenRegistrations(intervals, checkedThrough);
       if (existing.length) return { existing };
-      return { localId: this.insertPrepared("register", intervals), existing };
+      const localId = this.insertPrepared("register", intervals);
+      if (launch) this.registerLaunches.link(launch.localId, launch.groupIndex, localId);
+      return { localId, existing };
     });
   }
 

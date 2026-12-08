@@ -3,7 +3,7 @@
 ## 1. 實作與驗收
 
 - [x] 1.1 本人錄製、審查並交付首份單筆登錄副本。以本人主動交付的去識別化副本做人工走查，下列兩項均通過才勾選。
-  無前置工作，可與[核心建置及專用 Chrome 開發](../archive/2026-12-07-add-portal-browser/tasks.md#1-核心起點)並行。錄製和審查依[Codegen 交付規格](../../specs/portal-browser/spec.md#requirement-codegen-交付)，業務停點依[登錄預覽情境](specs/register/spec.md#scenario-到達預覽)。
+  無前置工作，可與[核心建置及專用 Chrome 開發](../2026-12-07-add-portal-browser/tasks.md#1-核心起點)並行。錄製和審查依[Codegen 交付規格](../../../specs/portal-browser/spec.md#requirement-codegen-交付)，業務停點依[登錄預覽情境](specs/register/spec.md#scenario-到達預覽)。
 
   - 覆蓋範圍從本人登入後開始，保留加入一個機構、以「持續」新增一筆完整起訖、核對列表、儲存並到達送審前預覽的操作順序與固定介面文字。附件欄位留白。
   - 本人已逐行審查表單值、定位文字、網址及參數與本機路徑。交付的副本已移除私人值、登入與送審動作，原始錄製由本人在專案外保管。
@@ -13,23 +13,23 @@
   驗收紀錄只填副本是否交付、兩項驗收結果與缺口。副本交付後由 1.3 驗證正式頁面的實際定位與預覽流程。
 
 - [x] 1.2 辨識重複與時段衝突。同機構相同核准／審核中時段略過，部分重疊標待確認，其餘仍可準備。 驗證：五班含完全重複、部分重疊與無衝突；另測全部重複。
-  規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)
-  前置工作：[case-query 1.1](../add-case-query/tasks.md)。預估範圍：src/workflows/check-shifts.ts、tests/check-shifts.spec.ts。
+  規格依據：[register](specs/register/spec.md)、[case-query](../../add-case-query/specs/case-query/spec.md)
+  前置工作：[case-query 1.1](../../add-case-query/tasks.md)。預估範圍：src/workflows/check-shifts.ts、tests/check-shifts.spec.ts。
 
   2026-12-01 離線通過同一組五班的核准與審核中重複、部分重疊、起訖相接、跨機構、非有效進度及全部重複不建立申請。本人同意先沿用單頁查詢及 SQLite 已核實時段。已測單頁筆數不足或未取得實際時段時保留待確認。正式查詢欄位及結果由本人依 1.4 核對。
 
 - [x] 1.3 依審查稿準備「持續」單筆到預覽。以替身驗證機構核對、逐筆新增、列表不符、未知頁與逾時，再由本人以需要辦理的案件核對實際頁面至預覽。
-  規格依據：[portal-browser](../../specs/portal-browser/spec.md)、[register](specs/register/spec.md)
+  規格依據：[portal-browser](../../../specs/portal-browser/spec.md)、[register](specs/register/spec.md)
   情境驗收包括機構代碼與非醫事類別、無唯一結果時停止、週一與週三兩筆起訖逐筆核對且不涵蓋週二、儲存確認後直接繼續、同一申請加入第二家機構、附件留白到達預覽，以及區分預覽前提示與正式「送審」。
-  前置工作：[portal-browser 1.2](../archive/2026-12-07-add-portal-browser/tasks.md)、[register 1.1](tasks.md)。預估範圍：src/browser/register.ts、tests/register-browser.spec.ts。
+  前置工作：[portal-browser 1.2](../2026-12-07-add-portal-browser/tasks.md)、[register 1.1](tasks.md)。預估範圍：src/browser/register.ts、tests/register-browser.spec.ts。
 
   2026-12-01 本人完成本機正式站驗收。人工登入後，CLI 完成單筆登錄填表、時段核對與儲存，自動進入送審前預覽並回報 `ready_for_review`。
 
   同筆申請加入第二家機構時，搜尋結果出現同名但代碼不同的候選。本人確認在第二筆輸入補上完整 `code` 後，流程成功選取目標機構。
 
 - [x] 1.4 CLI 串接 Register。以 `npm run test:integration` 驗證必填欄位、分組及預查，確認跨機構同筆、獨立兩筆及 `ready_for_review` 後人工可編輯。另驗「間斷」、「選擇」、無實際起訖的重複規則及無效時間均在網站填表前停止，附件請求不讀檔或上傳。
-  規格依據：[register](specs/register/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
-  前置工作：[local-records 1.2](../archive/2026-12-07-add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。
+  規格依據：[register](specs/register/spec.md)、[local-interfaces](../../add-local-interfaces/specs/local-interfaces/spec.md)
+  前置工作：[local-records 1.2](../2026-12-07-add-local-records/tasks.md)、[register 1.2](tasks.md)、[register 1.3](tasks.md)。預估範圍：src/cli/index.ts、src/workflows/register.ts、tests/register.spec.ts。
 
   2026-12-01 離線通過舊陣列及獨立分組輸入、本機班別補全及差異檢查、兩機構合為一筆、兩組分開準備，並驗證不支援模式、無效起訖與附件均在啟動瀏覽器前停止。待本人核對新 CLI 的單頁預查、逐筆「持續」、附件留白、跨機構同筆、獨立組別各自預覽及 `ready_for_review` 的人工編輯。
 
@@ -48,7 +48,7 @@
   本人隨後確認兩班逐筆顯示在同一份預覽、附件留白，且返回表單修改後可在預覽看到新時段。跨機構同筆與獨立組別各自預覽已由編譯後 CLI 與替身頁面驗收。本任務完成。
 
 - [x] 1.5 核對人工送審與中斷恢復。以替身驗證成功畫面、唯一已送審案件、僅到預覽及未知結果，並驗證暫存庫重啟、雙入口競爭與手改單一時段的結果。關窗、逾時或同案併發均先核對，避免重送。
-  規格依據：[register](specs/register/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)、[local-records](../../specs/local-records/spec.md)
+  規格依據：[register](specs/register/spec.md)、[case-query](../../add-case-query/specs/case-query/spec.md)、[local-records](../../../specs/local-records/spec.md)
   情境驗收：以人工修改單次時段 驗證案件與常用早班分別保存。
   前置工作：[register 1.4](tasks.md)。預估範圍：src/workflows/reconcile.ts、src/records/store.ts、tests/reconcile.spec.ts。
 
@@ -62,9 +62,20 @@
 
   2026-12-07 本人用同一筆實站已送審案件完成本機補記，終端回傳 `submitted` 及與預覽相同的本機識別碼。平台進度由本人按案號查核為「審核中」。本次通過人工送審、案號核對及本人確認起訖後補記原 SQLite 紀錄。關窗、逾時、重啟、同案併發與班別保留由離線測試驗收。
 
-- [ ] 1.6 轉換 Register Skill。文字、圖片及授權日曆可辨識候選；資料不足或時段衝突須確認；Skill 調用業務工具。 驗證：虛構行程驗同日接續、獨立事件、未知機構與明示更改。
-  規格依據：[register](specs/register/spec.md)、[platform-packaging](../add-platform-packaging/specs/platform-packaging/spec.md)
-  情境驗收：依登錄規格的情境表逐例驗收，包含非熱門機構、私人行程排除、未知縮寫、班別別名與沒有巡迴字樣的接續事件。
-  前置工作：[local-interfaces 1.2](../add-local-interfaces/tasks.md)、[local-interfaces 1.3](../add-local-interfaces/tasks.md)。預估範圍：skills/register/SKILL.md、evals/cases.md。
+- [x] 1.6 轉換 Register Skill。依本次提供的班表資料核對候選，遇到缺項或時段衝突須確認，並呼叫具名業務工具。以文字對話驗首次設定、逐筆核准與跨對話重用，以結構化班表驗同筆分組、獨立申請、班別衝突及單次時段修改。
+  規格依據：[register](specs/register/spec.md)、[platform-packaging](../../add-platform-packaging/specs/platform-packaging/spec.md)
+  驗收輸入使用文字或結構化班表。宿主提供的圖片辨識與日曆連線可供取材，其輸出可當作班表資料。
+  前置工作：[local-interfaces 1.2](../../add-local-interfaces/tasks.md)、[local-interfaces 1.3](../../add-local-interfaces/tasks.md)。預估範圍：skills/register/SKILL.md、evals/cases.md。
 
-雲端以編譯後的 CLI 和替身頁面驗證跨機構同筆、兩組分開預覽、人工編輯、關窗後核對及重啟時防止重複預填。Register Skill 的文字、圖片與日曆判讀案例已列入情境評估，待宿主載入後執行。
+雲端以編譯後的 CLI 和替身頁面驗證跨機構同筆、兩組分開預覽、人工編輯、關窗後核對及重啟時防止重複預填。Register Skill 的班表核對案例以 [文字或結構化資料](../../../../evals/cases.md) 表達。
+
+2026-12-07，使用者回報 Codex Cloud 在提交 `cddd9e0b0bb47b39e8b3ef857ce725dfe3828e58` 上完成兩組離線測試，共 19 項通過、0 項失敗。環境為 Node.js 24.22.3，使用 `npm ci --offline` 安裝鎖定依賴，`BBGU_TEST_CHROMIUM_EXECUTABLE=/usr/bin/chromium` 指向 Chromium 156.0.8078.79。
+
+- Register MCP、CLI 與設定共 7 項通過。虛構機構別名和班別分別在第一次 stdio 工作階段核准保存，第二次工作階段讀回後以新日期準備預覽。預覽留存、同案重入先核對、錯誤遮蔽及拒絕寫入均通過。
+- OpenAI 封裝、SQLite 與登錄核對共 12 項通過。封裝可啟動 stdio，重新初始化保留資料。人工確認時段回填、中斷恢復與防重回歸通過，詳見[平台封裝 1.1](../../add-platform-packaging/tasks.md#1-實作與驗收)。
+
+2026-12-07，使用者回報在 macOS Codex 本機模式完成文字首次設定與跨對話重用。第一次以「小甲晚班」提出登錄，確認「小甲」為臺北市中正區的虛構醫事機構甲機構（`A`），晚班為 17:30–21:30。機構與班別各出現一次本人核准表單，保存並查回後準備 2027-12-05 離線預覽。第二次對話以同一別名和班別準備 2027-12-13 預覽，無須再次核准設定。
+
+同一份虛構 SQLite 的唯讀複查確認只有兩筆已提交的設定請求。兩個日期的預填時段均為 17:30–21:30，案件事件各自記錄 `prepared`、`ready_for_review`、`pending_verification`。
+
+依使用者確認，BBGU 的驗收從收到班表資料開始。另重跑 `tests/register.spec.ts`、`tests/settings.spec.ts` 與 `tests/reconcile.spec.ts`，共 14 項通過，涵蓋分組、拒絕班別衝突、設定核准與單次修改保留原班別。正式站桌面預覽由 [平台封裝 1.1](../../add-platform-packaging/tasks.md#1-實作與驗收) 追蹤。
