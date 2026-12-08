@@ -4,7 +4,7 @@ import { inspectQueryPage, validateListQuery } from "../browser/query.js";
 import { lookupRegisterCode, prepareRegister } from "../browser/register.js";
 import type { CaseStore } from "../records/store.js";
 import { registrationListEvidence } from "./case-query.js";
-import type { SearchRegistrations } from "./check-shifts.js";
+import type { RegistrationSearch } from "./check-shifts.js";
 import { reconcileRegistration } from "./reconcile.js";
 import { pendingRegistrationIds, resolveRegistration, runRegistration, type parseRegistration, type RegistrationResult } from "./register.js";
 
@@ -34,7 +34,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
   };
   let reviewPage: Page | undefined;
   let interrupted = false;
-  const search: SearchRegistrations = async query => {
+  const search = async (query: RegistrationSearch, purpose: "preflight" | "reconcile") => {
     if (closed || control.isClosed()) throw Error("closed_registration_session");
     let step = "核對案件查詢範圍";
     try {
@@ -43,7 +43,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
       step = "開啟案件查詢";
       await open(control, "case-query", reportLogin);
       const result = await inspectQueryPage(control, filter, next => { step = next; });
-      return registrationListEvidence(store, result);
+      return registrationListEvidence(store, result, purpose);
     } catch (error) {
       if (error instanceof Error && ["portal_login_required", "portal_menu_unavailable", "unexpected_origin"].includes(error.message))
         interrupted = true;
@@ -53,7 +53,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
   };
   const recover = (localId: string, caseNumber?: string) => {
     report("核對既有登錄結果");
-    return reconcileRegistration(store, localId, search, { caseNumber, markPending: true });
+    return reconcileRegistration(store, localId, query => search(query, "reconcile"), { caseNumber, markPending: true });
   };
 
   if ("localId" in command) {
@@ -77,7 +77,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
     search: query => {
       const dates = query.dates;
       report(dates ? `預查已申報與重疊時段（${dates.from} 至 ${dates.to}）` : "預查已申報與重疊時段");
-      return search(query);
+      return search(query, "preflight");
     },
     recover,
     prepare: async visits => {

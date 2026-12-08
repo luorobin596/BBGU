@@ -23,8 +23,16 @@
 
 ## 3. macOS Codex 實機驗收
 
-- [ ] 3.1 沿用已驗收的專案外 **Ask for approval** 配置，以一筆本人需要辦理的班表驗證兩項核准、發出指示後立即保存、本人登入及在同一 Chrome 視窗看到正確預覽。核對啟動回執與本機紀錄，並確認進入 `ready_for_review` 後視窗在本人關閉前保持可操作。將結果記入 [平台封裝 1.1](../add-platform-packaging/tasks.md#1-實作與驗收)。
+- [x] 3.1 沿用已驗收的專案外 **Ask for approval** 配置，以一筆本人需要辦理的班表驗證兩項核准、發出指示後立即保存、本人登入及在同一 Chrome 視窗看到正確預覽。核對啟動回執與本機紀錄，並確認進入 `ready_for_review` 後視窗在本人關閉前保持可操作。將結果記入 [平台封裝 1.1](../add-platform-packaging/tasks.md#1-實作與驗收)。
 
   正式 Register 本機市集已封裝，套件名稱為 `support-registration`，正式入口固定使用本機 Node，執行期依賴已按 lockfile 離線安裝。以官方 Schema 驗證兩個 manifest，並重跑 9 項封裝、啟動回執與本機紀錄測試，全部通過。市集註冊的本機權限請求未獲核准，仍待在目標桌面安裝並執行首次正式站人工預覽。
 
   交付版 `BBGU-macOS.zip` 將本機程式及 Plugin 的對外名稱統一為 BBGU，命令與套件識別碼為 `bbgu`。9 項本機測試通過。從原 ZIP 解壓後再次核對 CLI、兩個 manifest 與 MCP stdio，並確認 macOS 路徑別名可啟動 MCP、安裝前仍回傳 `host_unverified`。桌面安裝與首次正式站人工預覽由本人執行。
+
+  0.1.0 首次桌面驗收未取得啟動回執。Codex 的本機套件載入器列出 Register Skill，但因 `mcp.json` 宣告套件外的 Node 絕對路徑，略過了 `bbgu` MCP。0.1.1 改由套件內固定啟動器呼叫同一個 Node，載入器可讀回 `bbgu` 與 `bbgu:register`。解壓後以唯讀回執確認具名 stdio 入口，正式站人工預覽仍待本人重驗。
+
+  2026-12-09，使用 `npm run update:codex` 的更新程式從原始碼刷新既有桌面本機市集及 `bbgu@bbgu-register-production`，保留同一個 Plugin 識別碼。Codex 的 MCP 設定列出已啟用的 `bbgu`，從安裝副本以 stdio 查到 `bbgu_register_launch` 及 `bbgu_register_launch_receipt`。正式站人工預覽由本人重驗，ZIP 與 npm 封裝列入發佈流程。
+
+  正式站重驗回報預查完成後未繼續。修正共用 CLI／MCP 預查以辨識零筆計數的空格及全形分隔，完整結果中未存於本機的案號不阻擋新申請。23 項查詢、查重及核對測試通過。三項瀏覽器測試在本機未能啟動 Chrome，正式站預覽仍待重驗。
+
+  2026-12-09，使用者回報 macOS Codex Desktop 的正式站人工驗收通過，並已親自在 BBGU 專用 Chrome 送出登錄。已以唯讀方式核對 BBGU 0.1.1 的本機啟動回執及 `ready_for_review` 事件。本人另確認其中最新到達預覽的案件已在正式站送審成功。該筆本機案件目前仍為 `pending_verification`，待正式站案號與送審資料核對後補記。

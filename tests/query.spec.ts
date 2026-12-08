@@ -47,6 +47,7 @@ test("the portal's zero counter and no-results notice establish an empty search"
   const notice = "您輸入的條件範圍查無資料，請重新輸入";
   const counter = "目前筆數/總筆數:0/0";
   await expect(readCaseQueryTotal(queryResultPage(counter, notice))).resolves.toBe(0);
+  await expect(readCaseQueryTotal(queryResultPage("目前筆數 / 總筆數： 0 / 0", notice))).resolves.toBe(0);
   await expect(readCaseQueryTotal(queryResultPage(counter))).rejects.toThrow("fixture_wait_timeout");
   await expect(readCaseQueryTotal(queryResultPage(notice, "目前筆數/總筆數:0/2"))).rejects.toThrow("unexpected_result");
   await expect(readCaseQueryTotal(queryResultPage(counter, notice, "查詢成功！共 2 筆資料"))).rejects.toThrow("unexpected_result");

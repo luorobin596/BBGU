@@ -10,6 +10,11 @@ syncBuiltinESMExports();
 const registerUrl = new URL("/fixture/register", portalHome).href;
 const queryUrl = new URL("/fixture/query", portalHome).href;
 const banner = `<a href="${registerUrl}">登錄</a><a href="${queryUrl}">案件查詢</a>`;
+const queryResults = {
+  empty: "<p>您輸入的條件範圍查無資料，請重新輸入</p><p>目前筆數 / 總筆數： 0 / 0</p>",
+  external: `<p>查詢成功！共 1 筆資料</p><table><thead><tr><th>案件編號</th><th>申請進度</th><th>送審日期</th></tr></thead>
+    <tbody><tr><td>DEMO-EXTERNAL</td><td>已核准</td><td>1161201</td></tr></tbody></table>`,
+};
 const queryPage = `
   <form id="main_form"><label>申請類別</label><select id="SearchType"><option value="01">登錄</option></select>
   <label>申請進度</label><label><input type="radio">其他狀態</label>
@@ -20,7 +25,7 @@ const queryPage = `
   <div><input id="to" readonly><button type="button" onclick="calendar('to')">calendar</button></div>
   <div id="picker"></div>
   <button type="button" onclick="result.hidden=false; globalThis.fixtureAction('searched')">送出</button></form>
-  <p id="result" hidden>查詢成功！共 0 筆資料</p>
+  <div id="result" hidden>${queryResults[process.env.BBGU_TEST_QUERY_RESULT] ?? "<p>查詢成功！共 0 筆資料</p>"}</div>
   <script>
   function calendar(target) {
     const steps = [['columnheader', '年十一月 Toggle Date and Time Screens'], ['columnheader', '年 Toggle Date and Time Screens'],

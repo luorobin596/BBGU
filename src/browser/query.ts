@@ -39,7 +39,8 @@ export function validateListQuery(q: ListQuery) {
 
 type ReportStep = (step: string) => void;
 
-const displayedCounts = /目前筆數\s*\/\s*總筆數\s*[:：]\s*(\d+)\s*\/\s*(\d+)(?![\d.,])/;
+const counterLabel = /目前筆數\s*[/／]\s*總筆數\s*[:：]/;
+const displayedCounts = new RegExp(counterLabel.source + String.raw`\s*(\d+)\s*[/／]\s*(\d+)(?![\d.,])`);
 
 function queryResultIndicators(page: Page) {
   const success = page.getByText(/^查詢成功\s*[！!]\s*共\s*\d+\s*筆資料$/).filter({ visible: true });
@@ -53,7 +54,7 @@ export async function readCaseQueryTotal(page: Page, report: ReportStep = () => 
   checkPortal(page);
   if (await empty.isVisible()) {
     report("核對查無資料頁面的筆數");
-    const counter = page.getByText("目前筆數/總筆數:0/").filter({ visible: true });
+    const counter = page.getByText(counterLabel).filter({ visible: true });
     // The label and total may be rendered in neighboring elements.
     const completeCounter = counter.or(counter.locator("xpath=..")).or(counter.locator("xpath=../.."))
       .filter({ hasText: displayedCounts }).first();

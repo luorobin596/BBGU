@@ -1,6 +1,6 @@
 {
   "name": "bbgu",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "bin": {
@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.json",
+    "update:codex": "npm run build && node scripts/update-codex.mjs",
     "pretest": "npm run build",
     "test": "playwright test",
     "pretest:integration": "npm run build",

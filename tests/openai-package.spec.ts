@@ -58,7 +58,7 @@ test("the offline marketplace's portable manifest starts stdio and saves only ap
 
 test("the verified macOS deployment resolves only the installed protected entry", async ({}, info) => {
   const cacheRoot = info.outputPath("cache");
-  const installed = join(cacheRoot, "bbgu-register-production", "bbgu", "0.1.0");
+  const installed = join(cacheRoot, "bbgu-register-production", "bbgu", "0.1.1");
   const marketplace = info.outputPath("staged-market");
   const staged = join(marketplace, "plugins", "bbgu");
   await mkdir(join(cacheRoot, "bbgu-register-production", "bbgu"), { recursive: true });
@@ -75,7 +75,7 @@ test("the verified macOS deployment resolves only the installed protected entry"
     const app = JSON.parse(await readFile(join(staged, "package.json"), "utf8"));
     const config = JSON.parse(await readFile(join(staged, "mcp.json"), "utf8"));
     expect(config.mcpServers.bbgu).toMatchObject({
-      type: "stdio", command: node, args: ["${PLUGIN_ROOT}/dist/mcp/server.js"],
+      type: "stdio", command: "./launch-mcp", args: [], cwd: "${PLUGIN_ROOT}",
     });
     const client = new Client({ name: "uninstalled-package-test", version: "1.0.0" });
     await symlink(fileURLToPath(new URL("../node_modules", import.meta.url)), join(staged, "node_modules"), "junction");
@@ -86,8 +86,10 @@ test("the verified macOS deployment resolves only the installed protected entry"
     await symlink(staged, alias, "junction");
     try {
       await client.connect(new StdioClientTransport({
-        command: node, args: [join(alias, "dist/mcp/server.js")], cwd: alias, stderr: "pipe",
+        command: join(alias, config.mcpServers.bbgu.command), args: config.mcpServers.bbgu.args,
+        cwd: alias, env: { PATH: "/usr/bin:/bin" }, stderr: "pipe",
       }));
+      expect((await client.listTools()).tools.map(tool => tool.name)).toContain("bbgu_register_launch");
       expect(await client.callTool({ name: "bbgu_register_launch_receipt",
         arguments: { localId: "c76958bf-94bf-4307-b1d8-a3e26b289186" } }))
         .toMatchObject({ structuredContent: { status: "host_unverified" } });

@@ -33,10 +33,18 @@ test("a real single-page summary preserves uncertainty for unverified rows or tr
     const unknown = { ...known, caseNumber: "DEMO-UNKNOWN" };
     const statuses = (cases: typeof known[], total: number) =>
       checkShifts([shifts[0], shifts[2]], async () => registrationListEvidence(store, { cases, total }));
+    const preflight = (cases: typeof known[], total: number) =>
+      checkShifts([shifts[0], shifts[2]], async () => registrationListEvidence(store, { cases, total }, "preflight"));
     await expect(statuses([known], 1)).resolves.toEqual(["duplicate", "clear"]);
     await expect(statuses([known], 2)).resolves.toEqual(["duplicate", "pending_verification"]);
     await expect(statuses([known, unknown], 2)).resolves.toEqual(["duplicate", "pending_verification"]);
     await expect(statuses([known, known], 2)).resolves.toEqual(["duplicate", "pending_verification"]);
+    await expect(preflight([], 0)).resolves.toEqual(["clear", "clear"]);
+    await expect(preflight([unknown], 1)).resolves.toEqual(["clear", "clear"]);
+    await expect(preflight([known, unknown], 2)).resolves.toEqual(["duplicate", "clear"]);
+    await expect(preflight([known, unknown], 3)).resolves.toEqual(["duplicate", "pending_verification"]);
+    await expect(preflight([known, { ...known, rocSubmittedDate: "1151202" }], 2))
+      .resolves.toEqual(["duplicate", "pending_verification"]);
   } finally { store.close(); }
 });
 

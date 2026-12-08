@@ -12,7 +12,7 @@ import { toolResult } from "../tool-result.js";
 
 export const registerLaunchTool = {
   name: "bbgu_register_launch",
-  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。回傳啟動回執。",
+  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，提醒本人完成本筆操作後關閉整個 BBGU 專用 Chrome 視窗，關窗後才能開始下一次登錄。",
   inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
 };
 export const registerLaunchReceiptTool = {

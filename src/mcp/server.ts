@@ -14,7 +14,7 @@ import { CaseStore, defaultCaseFile } from "../records/store.js";
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
 
 export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions) {
-  const server = new Server({ name: "bbgu-local", version: "0.1.0" }, { capabilities: { tools: {} } });
+  const server = new Server({ name: "bbgu-local", version: "0.1.1" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
   server.onclose = () => { void register?.close(); };
   const registrationTools = launch ? [registerLaunchTool, registerLaunchReceiptTool]

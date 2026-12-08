@@ -2,7 +2,7 @@
 
 ## 1. 實作與驗收
 
-- [ ] 1.1 第一個桌面客戶端驗收。以 macOS Codex 本機模式及內建 **Ask for approval** 私下載入首份 Skill 和 MCP，從使用者提供的班表到人工預覽。先以虛構資料驗 manifest、stdio 啟動、工具列表、逐筆核准、讀回與第二次對話設定重用。沿用已通過 `add-local-interfaces` 1.1 的隔離配置驗正式站預覽。
+- [x] 1.1 第一個桌面客戶端驗收。以 macOS Codex 本機模式及內建 **Ask for approval** 私下載入首份 Skill 和 MCP，從使用者提供的班表到人工預覽。先以虛構資料驗 manifest、stdio 啟動、工具列表、逐筆核准、讀回與第二次對話設定重用。沿用已通過 `add-local-interfaces` 1.1 的隔離配置驗正式站預覽。
   規格依據：[platform-packaging](specs/platform-packaging/spec.md)、[register](../../specs/register/spec.md)
   前置工作：[register 1.6](../archive/2026-12-08-add-register/tasks.md)、[local-interfaces 1.1](../add-local-interfaces/tasks.md#macos-codex-020-桌面實測)。正式站案例依 [Register 啟動交接](../add-register-portal-handoff/tasks.md) 驗兩項核准、立即保存及本機獨立持有預覽。預估範圍：platforms/openai/plugin.json、platforms/openai/mcp.json、scripts/package-openai.mjs、tests/openai-package.spec.ts。
 
@@ -10,7 +10,9 @@
 
   同日以該提交的實作更新既有 `bbgu-safe-output-probe@bbgu-desktop-r1` 0.2.1 及其 Register 離線入口，沿用原虛構 SQLite。已核對原安裝位置包含同源 Register Skill，並用該安裝清單的 stdio 入口列出兩項 Register 工具及六項設定工具。本人將於未把 BBGU 專案加入可寫範圍的 macOS Codex 本機對話驗收。
 
-  使用者回報首次文字設定、桌面本人逐筆核准、離線預覽交接及第二次對話重用皆通過。唯讀複查同一虛構 SQLite，兩筆預覽均無已送審紀錄。本輪結果詳見 [register 1.6](../archive/2026-12-08-add-register/tasks.md#1-實作與驗收)。專案外的 macOS Codex 本機 **Ask for approval** 配置已有 [local-interfaces 1.1 隔離驗收](../add-local-interfaces/tasks.md#macos-codex-020-桌面實測)，同一配置可沿用該結果。正式站人工預覽仍待驗收。
+  使用者回報首次文字設定、桌面本人逐筆核准、離線預覽交接及第二次對話重用皆通過。唯讀複查同一虛構 SQLite，兩筆預覽均無已送審紀錄。本輪結果詳見 [register 1.6](../archive/2026-12-08-add-register/tasks.md#1-實作與驗收)。專案外的 macOS Codex 本機 **Ask for approval** 配置已有 [local-interfaces 1.1 隔離驗收](../add-local-interfaces/tasks.md#macos-codex-020-桌面實測)，同一配置可沿用該結果。
+
+  2026-12-09，使用者回報以 BBGU 0.1.1 通過 macOS Codex Desktop 正式站人工驗收，並由本人在專用 Chrome 完成送審。啟動回執與本機預覽事件的核對結果見 [Register 啟動交接 3.1](../add-register-portal-handoff/tasks.md#3-macos-codex-實機驗收)。
 
 - [ ] 1.2 Setup 與 Doctor。兩系統可檢查相依、Chrome、MCP 與目錄權限；再次初始化保留原資料。 驗證：乾淨環境與不同工作目錄執行 npm run setup、npm run doctor。
   規格依據：[platform-packaging](specs/platform-packaging/spec.md)

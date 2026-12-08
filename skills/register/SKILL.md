@@ -23,6 +23,8 @@ description: 使用者希望依文字、圖片或已授權日曆準備支援班�
 
 正式站用 `bbgu_register_launch` 傳 `groups` 陣列，每組包含一或多個機構物件（`name`、已核對的 `code`、已知的 `city`、`district`、`kind`、`times`）。逐筆展開已核對班別為 `startDate`、`endDate`（`YYYY-MM-DD`）及 `startTime`、`endTime`（`HHmm`），跨午夜以實際結束日為準。缺公開代碼時可保留核對過的全名、地區及類別供本機查碼。工具會分別請本人核准啟動網頁自動化及保存本次申請。本版使用「持續」及空白附件。
 
-收到 `accepted` 時，只告知指示已交付本機並保存，請本人到專用 Chrome 登入、核對預覽及自行關窗。交付後無須追蹤網頁進度。回覆中斷時，使用核准表單顯示的原本機識別碼呼叫 `bbgu_register_launch_receipt`。收到 `host_unverified` 時說明目前正式入口尚未啟用。
+收到 `accepted` 時，告知指示已交付本機並保存，請本人到專用 Chrome 登入及核對預覽。每次交接都要提醒：「完成本筆操作後，請關閉整個 BBGU 專用 Chrome 視窗。關窗釋放工作階段後，才能開始下一次登錄。」交付後無須追蹤網頁進度。回覆中斷時，使用核准表單顯示的原本機識別碼呼叫 `bbgu_register_launch_receipt`。收到 `host_unverified` 時說明目前正式入口尚未啟用。
+
+若宿主未提供 `bbgu_register_launch`，或具名工具回傳啟動失敗，到此停止並回報缺少的工具或狀態碼。正式站交接須經宿主載入的具名 BBGU MCP 工具及本人核准表單。禁止用終端機自行建立 MCP 客戶端，或改用其他瀏覽器工具操作正式站。
 
 使用者明確要求離線驗收時，沿用測試入口 `bbgu_register_prepare`。已讀回且與當日一致的班別可用 `date` 和 `shift`。收到 `ready_for_review` 時由本人在同一視窗核對。 `pending_verification` 需先核對既有案件。

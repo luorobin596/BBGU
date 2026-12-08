@@ -203,7 +203,7 @@ main().catch((error: unknown) => {
     console.error(usage);
     process.exitCode = 2;
   } else if (error instanceof SessionInUseError) {
-    console.error("專用 Chrome 工作階段已開啟。");
+    console.error("專用 Chrome 工作階段已開啟。請完成目前操作並關閉整個 BBGU 專用 Chrome 視窗，再次執行。");
     process.exitCode = 1;
   } else {
     if (error instanceof Error && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS")) {

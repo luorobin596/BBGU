@@ -61,9 +61,14 @@ export async function stageVerifiedMacosRegister(destination) {
   if (process.platform !== "darwin") throw Error("invalid_register_host");
   await stagePackagePayload(destination);
   const node = await realpath(process.execPath);
+  // The portable manifest requires a bare command or a path inside the plugin.
+  const shellNode = "'" + node.replaceAll("'", "'\\''") + "'";
+  await writeFile(join(destination, "launch-mcp"),
+    "#!/bin/sh\nexec " + shellNode + ' "${0%/*}/dist/mcp/server.js"\n', { flag: "wx", mode: 0o755 });
   const configPath = join(destination, "mcp.json");
   const config = JSON.parse(await readFile(configPath, "utf8"));
-  config.mcpServers.bbgu.command = node;
+  config.mcpServers.bbgu.command = "./launch-mcp";
+  config.mcpServers.bbgu.args = [];
   await writeJson(configPath, config);
   await writeFile(join(destination, "register-activation.json"), JSON.stringify({
     host: "macos-codex-local-ask-for-approval", node,
