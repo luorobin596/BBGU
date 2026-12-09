@@ -1,5 +1,4 @@
 docs/*
-!docs/AGENTS.md
 !docs/installation.md
 !docs/usage.md
 
