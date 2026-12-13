@@ -8,6 +8,8 @@
 
 本功能提供獨立的 `case-query` Skill 與對應的 Playwright 工作流，由受控 MCP 工具串接；本機 CLI 共用該工作流。
 
+本次交付單頁列表及明細。自動換頁由後續 `add-case-query-pagination` 追蹤。
+
 ## Capabilities
 
 ### New Capabilities

@@ -6,7 +6,7 @@ import { runRegisterCommand } from "../workflows/register-command.js";
 import { launchGrantInput, maxLaunchInputBytes, parseLaunchInput } from "../workflows/register-launch-input.js";
 
 export async function runRegisterLaunch(value: unknown, createStore = () => new CaseStore(),
-  open = openSession, reviewTimeout?: number) {
+  open = openSession, reviewTimeout?: number, navigate?: Parameters<typeof runRegisterCommand>[7]) {
   const grant = launchGrantInput.parse(value);
   const command = parseLaunchInput(JSON.parse(grant.input));
   if (command.localId !== undefined || command.snapshot !== grant.input) throw Error("invalid_launch_snapshot");
@@ -25,7 +25,7 @@ export async function runRegisterLaunch(value: unknown, createStore = () => new 
     try {
       await runRegisterCommand(session.context, store, { input: command.groups },
         () => {}, stopped, () => {},
-        { localId: grant.localId, reviewTimeout });
+        { localId: grant.localId, reviewTimeout }, navigate);
     } catch {
       stopped();
     } finally {

@@ -69,6 +69,11 @@ export const schema = `
     caseId TEXT NOT NULL UNIQUE REFERENCES cases(localId),
     PRIMARY KEY (launchId, groupIndex)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS removal_requests (
+    requestId TEXT PRIMARY KEY,
+    status TEXT NOT NULL,
+    launchId TEXT
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS register_launch_stops (
     localId TEXT PRIMARY KEY REFERENCES register_launches(localId),
     step TEXT NOT NULL,

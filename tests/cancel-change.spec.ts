@@ -1,125 +1,218 @@
+import { runRemoval } from "../src/cli/removal";
+import { parseRemoval } from "../src/workflows/removal-input";
+import { runRegistration } from "../src/workflows/register";
+import { callRemoval, removalTools } from "../src/mcp/tools/removal";
+
 import { expect, test } from "@playwright/test";
 import { prepareCancellation, verifyCancellation } from "../src/workflows/cancel";
 import { prepareChange } from "../src/workflows/change";
-import type { OriginalRegistration } from "../src/workflows/original-registration";
-import type { Interval } from "../src/records/store";
+import { locateCancellationTarget, verifyRemovalResult } from "../src/workflows/cancellation-target";
+import { CaseStore } from "../src/records/store";
 
-const shifts = [1, 2, 3, 4, 5].map(day => ({
+const intervals = [1, 2, 3, 4, 5].map(day => ({
   institutionCode: "DEMO", startAt: `2027-01-0${day}T09:00`, endAt: `2027-01-0${day}T12:00`,
 }));
-const approved: OriginalRegistration = {
-  localId: "demo-local", caseNumber: "DEMO-001", progress: "已核准", intervals: shifts,
-};
-const reviewing = { ...approved, progress: "審核中" };
-const selection = { caseNumber: approved.caseNumber };
-const dates = { dates: { from: "2027-01-01", to: "2027-01-05" } };
-
-test("withdrawal requires a unique original and hands off the complete case", async () => {
-  let looks = 0;
-  const handoffs: unknown[] = [];
-  const handoff = async (plan: unknown) => { handoffs.push(plan); return true; };
-  expect(await prepareCancellation({}, undefined, {
-    find: async () => { looks++; return [reviewing]; }, handoff,
-  })).toEqual({ status: "needs_input" });
-  expect(looks).toBe(0);
-  expect(await prepareCancellation(dates, undefined, {
-    find: async () => [reviewing, { ...reviewing, caseNumber: "DEMO-002" }], handoff,
-  })).toEqual({ status: "needs_confirmation" });
-  expect(handoffs).toEqual([]);
-
-  const result = await prepareCancellation(selection, [shifts[1]], { find: async () => [reviewing], handoff });
-  expect(result).toMatchObject({
-    status: "ready_for_review", plan: { action: "withdraw", section: "case-query", progress: "審核中", affected: shifts },
+const selection = { caseNumber: "DEMO" };
+const original = { ...selection, localId: "local", intervals };
+for (const progress of ["未送審", "審核中", "已核准"]) {
+  test(progress + " routes both cancellation and reapplication", async () => {
+    const find = async () => [{ ...original, progress }];
+    const result = await prepareCancellation(selection, { find, handoff: async () => true });
+    const locked = progress === "已核准";
+    const action = progress === "未送審" ? "delete" : "withdraw";
+    if (locked) expect(result.status).toBe("approved_locked");
+    else {
+      if (result.status !== "ready_for_review") throw Error("missing handoff");
+      expect(result.plan).toMatchObject({ action, affected: intervals });
+      expect(verifyCancellation(result.plan, { caseNumber: "OTHER", outcome: "deleted" }).status).toBe("pending_verification");
+      expect(verifyCancellation(result.plan, { ...selection, outcome: "abandoned" }).status).toBe("abandoned");
+    }
+    for (const replacement of [{ ...intervals[0], endAt: "2027-01-01T14:00" }, { ...intervals[0], institutionCode: "NEW" }]) {
+      const changes = [{ original: intervals[0], replacement }];
+      const calls: unknown[] = [];
+      const changed = await prepareChange(selection, changes, {
+        find, cancellation: async plan => {
+          calls.push(plan.action);
+          return { ...selection, outcome: action === "delete" ? "deleted" : "withdrawn" };
+        },
+        prepareRegistration: async shifts => { calls.push(shifts); return true; },
+      });
+      expect(changed.status).toBe(locked ? "approved_locked" : "ready_for_review");
+      expect(calls).toEqual(locked ? [] : [action, [replacement, ...intervals.slice(1)]]);
+      const unknown = await prepareChange(selection, changes, { find, cancellation: async () => undefined,
+        prepareRegistration: async () => { calls.push("unexpected"); return true; } });
+      expect(unknown.status).toBe(locked ? "approved_locked" : "pending_verification");
+      expect(calls).not.toContain("unexpected");
+    }
   });
-  expect(handoffs).toHaveLength(1);
-  if (result.status !== "ready_for_review") throw Error("missing handoff");
-  expect(verifyCancellation(result.plan)).toEqual({ status: "pending_verification" });
-  expect(verifyCancellation(result.plan, { ...selection, outcome: "abandoned" })).toEqual({ status: "abandoned" });
-  expect(verifyCancellation(result.plan, { caseNumber: "DEMO-002", outcome: "withdrawn" }))
-    .toEqual({ status: "pending_verification" });
-  expect(verifyCancellation(result.plan, { ...selection, outcome: "withdrawn" }))
-    .toEqual({ status: "verified", confirmed: shifts });
+}
+
+test("review miss checks approval alone for the same number and saves verified progress", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"));
+  try {
+    const id = store.syncSubmitted({ ...selection, category: "register", actual: intervals, progress: "審核中", submittedDate: "2026-12-01" });
+    const calls: unknown[] = [];
+    const result = await locateCancellationTarget(store, { localId: id }, async query => {
+      calls.push([query.caseNumber, query.progress]);
+      return query.progress[0] === "審核中" ? { total: 0, cases: [] } :
+        { total: 1, cases: [{ ...selection, progress: "已核准", rocSubmittedDate: "1151201" }] };
+    });
+    expect(calls).toEqual([["DEMO", ["審核中"]], ["DEMO", ["已核准"]]]);
+    expect(result).toMatchObject({ status: "approved_locked",
+      summary: { localId: id, progress: "已核准", submittedDate: "2026-12-01" } });
+    expect(store.read(id)?.progress).toBe("已核准");
+  } finally { store.close(); }
 });
 
-test("cancellation preserves original approval and only accepts confirmed selected intervals", async () => {
-  const handoff = async () => true;
-  const result = await prepareCancellation(selection, [shifts[1], shifts[3]], { find: async () => [approved], handoff });
-  expect(result).toMatchObject({
-    status: "ready_for_review", plan: {
-      action: "cancel", section: "cancel", progress: "未送審", original: { progress: "已核准" },
-      affected: [shifts[1], shifts[3]],
-    },
-  });
-  if (result.status !== "ready_for_review") throw Error("missing handoff");
-  expect(verifyCancellation(result.plan, { ...selection, outcome: "cancelled", intervals: [shifts[1]] }))
-    .toEqual({ status: "partial", confirmed: [shifts[1]], remaining: [shifts[3]] });
-  expect(verifyCancellation(result.plan, { ...selection, outcome: "cancelled", intervals: [shifts[0]] }))
-    .toEqual({ status: "pending_verification" });
-  expect(await prepareCancellation(selection, [shifts[1]], {
-    find: async () => [{ ...approved, progress: "已撤案" }], handoff,
-  })).toEqual({ status: "needs_confirmation" });
-  expect(await prepareCancellation(selection, [shifts[1]], { find: async () => [approved], handoff: async () => false }))
-    .toEqual({ status: "needs_confirmation" });
+test("reports bind to a previewed group and preserve unknown official metadata", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"));
+  try {
+    const grant = store.registerLaunches.begin("launch", "demo", Date.now() + 60000)!;
+    store.registerLaunches.accept(grant);
+    const id = store.prepare("register", intervals);
+    store.registerLaunches.link("launch", 0, id);
+    expect(store.reportRegistration("launch", 1, "審核中").status).toBe("needs_verification");
+    store.mark(id, "ready_for_review");
+    expect(store.reportRegistration("launch", 2, "未送審").status).toBe("needs_verification");
+    for (const progress of ["未送審", "審核中"] as const) {
+      expect(store.reportRegistration("launch", 1, progress).status).toBe("recorded");
+      expect(store.read(id)).toMatchObject({ progress, caseNumber: null, submittedDate: null, actual: [] });
+    }
+    expect(store.reportRegistration("launch", 1, "未送審").status).toBe("needs_verification");
+  } finally { store.close(); }
 });
 
-test("an approved same-institution change hands off selected intervals under draft change status", async () => {
-  const plans: unknown[] = [];
-  const changes = [shifts[1], shifts[3]].map(original => ({
-    original, replacement: { ...original, endAt: original.endAt.replace("12:00", "13:00") },
-  }));
-  const actions = {
-    find: async () => [approved],
-    handoff: async (plan: unknown) => { plans.push(plan); return true; },
-    cancellation: async () => { throw new Error("unexpected cancellation"); },
-    prepareRegistration: async () => { throw new Error("unexpected registration"); },
-  };
-  expect(await prepareChange(selection, changes, actions)).toEqual({ status: "ready_for_review", action: "change" });
-  expect(plans).toEqual([{ original: approved, progress: "未送審", changes }]);
-  expect(await prepareChange(dates, changes, {
-    ...actions, find: async () => [approved, { ...approved, caseNumber: "DEMO-002" }],
-  })).toEqual({ status: "needs_confirmation" });
-  expect(plans).toHaveLength(1);
-});
-
-test("reapplication waits for verified withdrawal or cancellation and preserves unaffected dates", async () => {
-  const replacement = { ...shifts[1], institutionCode: "NEW-DEMO" };
-  const edit = [{ original: shifts[1], replacement }];
-  for (const original of [reviewing, approved]) {
-    const expected = original === reviewing ? shifts : [shifts[1]];
-    const plans: unknown[] = [];
-    const applications: (readonly Interval[])[] = [];
-    const actions = {
-      find: async () => [original],
-      handoff: async () => { throw new Error("unexpected direct change"); },
-      cancellation: async (plan: unknown) => { plans.push(plan); return undefined; },
-      prepareRegistration: async (intervals: readonly Interval[]) => { applications.push(intervals); return true; },
+test("a reported registration needs matching detail before an approval found by date can be linked", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"), () => new Date("2026-12-01T00:00:00Z"));
+  try {
+    const grant = store.registerLaunches.begin("launch", "demo", Date.now() + 60000)!;
+    store.registerLaunches.accept(grant);
+    const localId = store.prepare("register", intervals);
+    store.registerLaunches.link("launch", 0, localId);
+    store.mark(localId, "ready_for_review");
+    store.reportRegistration("launch", 1, "審核中");
+    const calls: string[][] = [];
+    const search = async ({ progress }: { progress: string[] }) => {
+      calls.push(progress);
+      return progress[0] === "審核中" ? { total: 0, cases: [] } :
+        { total: 1, cases: [{ ...selection, progress: "已核准", rocSubmittedDate: "1151201" }] };
     };
-    expect(await prepareChange(selection, edit, actions)).toEqual({ status: "pending_verification" });
-    expect(applications).toEqual([]);
-    expect(plans).toEqual([{ original, action: original === reviewing ? "withdraw" : "cancel", affected: expected }]);
-
-    const evidence = { originalCaseNumber: original.caseNumber, confirmed: expected };
-    expect(await prepareChange(selection, edit, {
-      ...actions, cancellation: async () => ({ ...evidence, confirmed: expected.slice(1) }),
-    })).toEqual({ status: "pending_verification" });
-    expect(applications).toEqual([]);
-    expect(await prepareChange(selection, edit, { ...actions, cancellation: async () => evidence }))
-      .toEqual({ status: "ready_for_review", action: "register" });
-    expect(applications).toEqual([original === reviewing ? [shifts[0], replacement, ...shifts.slice(2)] : [replacement]]);
-  }
+    const uncertain = await locateCancellationTarget(store, { localId }, search, async () => intervals.slice(1));
+    expect(uncertain.status).toBe("needs_confirmation");
+    expect(store.read(localId)).toMatchObject({ progress: "審核中", caseNumber: null });
+    const result = await locateCancellationTarget(store, { localId }, search, async () => intervals);
+    expect(calls).toEqual([["審核中"], ["已核准"], ["審核中"], ["已核准"]]);
+    expect(result).toMatchObject({ status: "approved_locked", summary: { localId, progress: "已核准" } });
+    expect(store.read(localId)).toMatchObject({ ...selection, progress: "已核准", actual: intervals });
+  } finally { store.close(); }
 });
 
-test("a mixed approved change does not silently route same-institution edits through cancellation", async () => {
-  let handoffs = 0;
-  const changes = [
-    { original: shifts[0], replacement: { ...shifts[0], institutionCode: "NEW-DEMO" } },
-    { original: shifts[1], replacement: { ...shifts[1], endAt: shifts[1].endAt.replace("12:00", "13:00") } },
-  ];
-  expect(await prepareChange(selection, changes, {
-    find: async () => [approved],
-    handoff: async () => { handoffs++; return true; },
-    cancellation: async () => { handoffs++; return undefined; },
-    prepareRegistration: async () => { handoffs++; return true; },
-  })).toEqual({ status: "needs_confirmation" });
-  expect(handoffs).toBe(0);
+test("removal rechecks one status at a time and never assumes withdrawal from an empty list", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"));
+  try {
+    const id = store.syncSubmitted({ ...selection, category: "register", actual: intervals, progress: "審核中", submittedDate: "2026-12-01" });
+    for (const found of ["", "申請撤案", "已核准"]) {
+      const filters: string[][] = [];
+      const result = await verifyRemovalResult(store, "DEMO", "審核中", async query => {
+        expect(query.caseNumber).toBe("DEMO");
+        filters.push(query.progress);
+        return query.progress[0] === found ? { total: 1, cases: [{ ...selection, progress: found, rocSubmittedDate: "1151201" }] }
+          : { total: 0, cases: [] };
+      });
+      expect(filters).toEqual([["審核中"], ["已核准"], ...(found === "已核准" ? [] : [["申請撤案"]])]);
+      expect(result).toBe(found === "已核准" ? "approved_locked" : found ? "withdrawn" : "pending_verification");
+    }
+    expect(store.read(id)?.progress).toBe("已核准");
+    expect(() => store.recordRemoval(id, "DEMO", "審核中")).toThrow();
+  } finally { store.close(); }
+});
+
+test("deleted drafts are excluded from future selection and receipts survive reopening", async ({}, info) => {
+  const file = info.outputPath("cases.sqlite");
+  const store = new CaseStore(file);
+  try {
+    const id = store.syncDraft({ ...selection, category: "register" }, intervals);
+    store.beginRemoval("request");
+    expect(await verifyRemovalResult(store, "DEMO", "未送審", async () => ({ total: 0, cases: [] }))).toBe("deleted");
+    store.recordRemoval(id, "DEMO", "未送審");
+    expect(store.matchingRegistrations(selection)).toEqual([]);
+    store.updateRemoval("request", "registration_preview", "launch");
+  } finally { store.close(); }
+  const reopened = new CaseStore(file);
+  try {
+    expect(reopened.removalResult("request")).toEqual({ status: "registration_preview", launchId: "launch" });
+  } finally { reopened.close(); }
+});
+
+test("MCP and CLI reject malformed changes and never launch when declined", async () => {
+  const input = { ...selection, progress: "未送審", changes: [{ original: intervals[0],
+    replacement: { code: "DEMO", name: "測試機構", times: [
+      { startDate: "2027-01-01", endDate: "2027-01-01", startTime: "1000", endTime: "1300" }] } }] };
+  expect(parseRemoval("change", input).changes).toEqual(input.changes);
+  expect(() => parseRemoval("change", { ...input, progress: "已核准" })).toThrow();
+  expect(() => parseRemoval("cancel", input)).toThrow();
+  expect(removalTools.map(tool => tool.name)).toContain("bbgu_change");
+  const server = { elicitInput: async () => ({ action: "decline" }) };
+  const reply = await callRemoval(server as never, true, "bbgu_change", input, 1, new AbortController().signal);
+  expect(JSON.stringify(reply)).toContain("not_applied");
+});
+
+test("reapplication cannot silently lose an unchanged shift on overlap", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"));
+  try {
+    let prepared = false;
+    const [result] = await runRegistration(store, [[{ name: "測試機構", code: "DEMO",
+      times: ["2027-01-01", "2027-01-02"].map(day => ({ startDate: day, endDate: day, startTime: "0900", endTime: "1200" })) }]], {
+      requireAll: true, prepare: async () => { prepared = true; },
+      search: async () => ({ complete: true, cases: [{ ...selection, progress: "已核准", submittedDate: "2026-12-01", actual: [intervals[0]] }] }),
+    });
+    expect(result.duplicates).toEqual([intervals[0]]);
+    expect(prepared).toBe(false);
+  } finally { store.close(); }
+});
+
+test("CLI change keeps one context from lookup to reapplication and maps the report to the new group", async ({}, info) => {
+  const file = info.outputPath("cases.sqlite");
+  const store = new CaseStore(file);
+  const localId = store.syncDraft({ category: "register", ...selection }, intervals);
+  store.close();
+  let sessions = 0;
+  let confirmed = false;
+  const page = { setDefaultTimeout() {}, getByRole: () => ({ count: async () => 0 }) };
+  const context = { pages: () => [page] };
+  const open = async () => {};
+  const results: { status: string; launchId?: string }[] = [];
+  await runRemoval("change", { localId, changes: [{ original: intervals[0],
+    replacement: { code: "DEMO", name: "測試機構", times: [
+      { startDate: "2027-01-01", endDate: "2027-01-01", startTime: "1000", endTime: "1300" }] } }] },
+    reply => results.push(reply), undefined, {
+      createStore: () => new CaseStore(file),
+      openSession: async () => { sessions++; return { context, closed: Promise.resolve() } as never; },
+      createPortalNavigator: () => open,
+      inspectQueryPage: async () => confirmed ? { total: 0, cases: [] } :
+        { total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] },
+      readSupportIntervals: async () => { throw Error("unexpected detail"); },
+      handoffRemoval: async (_, plan) => { expect(plan.action).toBe("delete"); },
+      waitForRemoval: async () => { confirmed = true; return true; },
+      runRegisterCommand: async (session, records, command, _report, _failed, publish, launch, navigator) => {
+        expect(session).toBe(context);
+        expect(navigator).toBe(open);
+        expect(launch?.requireAll).toBe(true);
+        if (!("input" in command)) throw Error("missing_input");
+        expect(command.input[0]).toHaveLength(5);
+        expect(command.input[0][0].times[0]).toMatchObject({ startTime: "1000", endTime: "1300" });
+        expect(command.input[0][4].times[0]).toMatchObject({ startDate: "2027-01-05", startTime: "0900" });
+        const id = records.prepare("register", intervals);
+        records.registerLaunches.link(launch!.localId, 0, id);
+        records.mark(id, "ready_for_review");
+        publish({ status: "ready_for_review", localId: id, duplicates: [], overlaps: [], unverified: [] });
+      },
+    });
+  expect(sessions).toBe(1);
+  expect(results.map(item => item.status)).toEqual(["ready_for_review", "deleted", "registration_preview"]);
+  const reopened = new CaseStore(file);
+  try {
+    expect(reopened.read(localId)?.progress).toBe("已刪除");
+    expect(reopened.reportRegistration(results[2].launchId!, 1, "審核中")).toMatchObject({ status: "recorded", progress: "審核中" });
+  } finally { reopened.close(); }
 });

@@ -1,20 +1,25 @@
 #!/usr/bin/env node
-import { querySummaryLines } from "./query-summary.js";
+import { runRemoval } from "./removal.js";
+import { QuerySession } from "./query-session.js";
+import { createInterface } from "node:readline/promises";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { openSession, SessionInUseError } from "../browser/session.js";
-import { createPortalNavigator, openSection, sections, type Section } from "../browser/portal.js";
+import { openSection, sections, type Section } from "../browser/portal.js";
 import { registrationReporter } from "./register.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../workflows/register-command.js";
 import { CaseStore } from "../records/store.js";
-import { refreshCaseListProgress } from "../workflows/case-query.js";
 import { recordLocalRegistration } from "../workflows/reconcile.js";
 import { parseRegistration, parseSubmittedIntervals } from "../workflows/register.js";
 
-import { inspectQueryPage, validateListQuery, type ListQuery } from "../browser/query.js";
 
-const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json>";
+const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
 async function readInput(path: string) {
+  if (path === "-" && process.send) {
+    let input = "";
+    for await (const chunk of process.stdin) input += chunk;
+    return JSON.parse(input);
+  }
   let text: string;
   try {
     text = await readFile(path, "utf8");
@@ -32,6 +37,7 @@ const diagnostics = new Map(Object.entries({
   input_missing: "找不到 --input 指定的檔案，請使用已存在的 JSON 檔案路徑。",
   input_unreadable: "無法讀取 --input 指定的檔案，請檢查檔案類型與讀取權限。",
   invalid_json: "輸入檔的 JSON 語法錯誤，請檢查雙引號與逗號。",
+  invalid_removal: "請核對原案識別碼或日期、進度及變更前後的時段。",
   invalid_query: "查詢欄位格式錯誤，請比對 examples/case-query.json 的 category、progress 與欄位格式。",
   case_download_unsupported: "案件查詢已移除下載功能，請從輸入檔移除 printCaseNumber。",
   missing_query_key: "請在查詢檔中提供 caseNumber 或 dates。",
@@ -58,20 +64,31 @@ const diagnostics = new Map(Object.entries({
   portal_menu_unavailable: "找不到可沿用的已登入案件入口",
 }));
 
+function notifyQuery(result: object) {
+  if (process.connected) process.send?.(result, () => {});
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: { help: { type: "boolean", short: "h" }, input: { type: "string" },
       id: { type: "string" }, "case-number": { type: "string" }, progress: { type: "string" },
-      "submitted-date": { type: "string" } },
+      "submitted-date": { type: "string" }, "force-refresh": { type: "boolean" }, continue: { type: "boolean" } },
   });
   if (!positionals.length || values.help) {
     console.log(usage);
     return;
   }
+  if ((values["force-refresh"] || values.continue) && positionals[0] !== "case-query") throw Error("usage");
   let section: Section | undefined;
-  let query: ListQuery | undefined;
   let registration: Parameters<typeof runRegisterCommand>[2] | undefined;
+  if (positionals.length === 1 && positionals[0] === "register-report") {
+    if (!values.id || values.input || values["case-number"] || values["submitted-date"] ||
+        (values.progress !== "未送審" && values.progress !== "審核中")) throw Error("usage");
+    const store = new CaseStore();
+    try { console.log(store.reportPreview(values.id, values.progress).status); } finally { store.close(); }
+    return;
+  }
   if (positionals.length === 1 && positionals[0] === "register-reconcile" &&
       values.id?.trim() && (values["case-number"] === undefined || values["case-number"].trim())) {
     const localId = values.id.trim();
@@ -102,13 +119,54 @@ async function main() {
     throw Error("usage");
   } else if (positionals.length === 2 && positionals[0] === "portal" && Object.hasOwn(sections, positionals[1]) && !values.input) {
     section = positionals[1] as Section;
+  } else if (positionals.length === 1 && (positionals[0] === "cancel" || positionals[0] === "change") && values.input) {
+    const payload = await readInput(values.input);
+    const ipc = values.input === "-" && process.send;
+    await runRemoval(positionals[0], ipc ? payload.input : payload, result => {
+      console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);
+    }, ipc ? payload.requestId : undefined);
+    return;
   } else if (positionals.length === 1 && positionals[0] === "register" && values.input) {
     registration = { input: parseRegistration(await readInput(values.input)) };
   } else if (positionals.length === 1 && positionals[0] === "case-query" && values.input) {
-    const input: ListQuery = await readInput(values.input);
-    validateListQuery(input);
-    query = input;
-    section = "case-query";
+    const session = new QuerySession();
+    const query = async (path: string) => {
+      const input = await readInput(path);
+      const result = await session.query({ ...input, forceRefresh: values["force-refresh"] || input.forceRefresh });
+      notifyQuery(result);
+      if ("stage" in result) {
+        console.error(`查詢停止於「${result.stage}」，原因為「${result.reason}」。`);
+        process.exitCode = 1;
+      } else {
+        for (const row of result.cases)
+          console.log(`${result.source === "local" ? "本機紀錄" : "平台核對"}｜${row.localId}｜申請進度 ${row.progress}｜送審日期 ${row.submittedDate ?? "空白"}`);
+        if (result.status !== "ok") console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);
+        if ("missingDetails" in result && result.missingDetails) console.log("缺少可核對的明細共 " + result.missingDetails + " 筆。");
+      }
+    };
+    try {
+      await query(values.input);
+      if (values.continue && session.reusable && !process.send) {
+        const lines = createInterface({ input: process.stdin, output: process.stderr });
+        void session.closed?.then(() => lines.close());
+        try {
+          console.error("接續操作請輸入 case-query、register、cancel 或 change，空格後接 JSON 檔案路徑。輸入 exit 結束。");
+          for await (const line of lines) {
+            if (!session.reusable || line.trim() === "exit") break;
+            const match = /^(case-query|register|cancel|change)\s+(.+)$/.exec(line.trim());
+            if (!match) { console.error("請輸入操作及檔案路徑。"); continue; }
+            const [, command, path] = match;
+            if (command === "case-query") await query(path);
+            else {
+              await session.transfer(command as "register" | "cancel" | "change", await readInput(path));
+              break;
+            }
+            if (!session.reusable) break;
+          }
+        } finally { lines.close(); }
+      }
+    } finally { await session.closed; }
+    return;
   } else if (positionals.length !== 1 || positionals[0] !== "session" || values.input) {
     throw Error("usage");
   }
@@ -168,29 +226,7 @@ async function main() {
   const page = context.pages()[0] ?? await context.newPage();
   page.setDefaultTimeout(15_000);
   try {
-    if (query) {
-      const open = createPortalNavigator();
-      const other = query.progress.filter(s => s !== "未送審");
-      const groups = query.progress.includes("未送審") && other.length ? [["未送審"], other] : [query.progress];
-      for (const progress of groups) {
-        await open(page, "case-query", report);
-        report("填寫案件查詢表單與讀取結果");
-        const result = await inspectQueryPage(page, { ...query, progress }, next => { step = next; });
-        console.log(`本頁已讀取 ${result.cases.length} 筆，平台共 ${result.total} 筆。`);
-        for (const line of querySummaryLines(result.cases)) console.log(line);
-        if (!result.cases.some(row => row.progress !== "未送審")) continue;
-        step = "同步本機案件進度";
-        let store: CaseStore | undefined;
-        try {
-          store = new CaseStore();
-          refreshCaseListProgress(store, query.category, result.cases);
-        } catch {
-          throw Error("case_progress_sync_failed");
-        } finally {
-          store?.close();
-        }
-      }
-    } else if (section) await openSection(page, section, undefined, report);
+    if (section) await openSection(page, section, undefined, report);
     else await page.goto("about:blank");
   } catch (error) {
     failed(error, step);

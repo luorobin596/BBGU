@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import { createPortalNavigator } from "../browser/portal.js";
+import { openSession } from "../browser/session.js";
+import { inspectQueryPage, readSupportIntervals, type ListQuery } from "../browser/query.js";
+import { handoffRemoval, waitForRemoval } from "../browser/cancel.js";
+import { CaseStore, type Interval } from "../records/store.js";
+import { locateCancellationTarget, verifyRemovalResult } from "../workflows/cancellation-target.js";
+import { prepareCancellation, type CancellationPlan } from "../workflows/cancel.js";
+import { prepareChange } from "../workflows/change.js";
+import { sameShift } from "../workflows/check-shifts.js";
+import { parseRemoval } from "../workflows/removal-input.js";
+import { parseRegistration, parseSubmittedIntervals, resolveRegistration } from "../workflows/register.js";
+import { runRegisterCommand } from "../workflows/register-command.js";
+import { parseLaunchInput } from "../workflows/register-launch-input.js";
+import { portalSubmittedDate, refreshCaseListProgress } from "../workflows/case-query.js";
+
+export const removalServices = { openSession, createPortalNavigator, inspectQueryPage, readSupportIntervals,
+  handoffRemoval, waitForRemoval, runRegisterCommand, createStore: () => new CaseStore() };
+
+export async function runRemoval(command: "cancel" | "change", value: unknown,
+  output: (reply: { status: string; launchId?: string }) => void, requestId?: string, services = removalServices) {
+  let input;
+  try { input = parseRemoval(command, value); } catch { throw Error("invalid_removal"); }
+  const store = services.createStore();
+  const open = services.createPortalNavigator();
+  let session: Awaited<ReturnType<typeof openSession>> | undefined;
+  const search = async (query: ListQuery) => {
+    session ??= await services.openSession();
+    const page = session.context.pages()[0];
+    page.setDefaultTimeout(15_000);
+    await open(page, "case-query", step => console.error(step));
+    return services.inspectQueryPage(page, query);
+  };
+  let locked = false;
+  let removed = false;
+  const publish = (reply: { status: string; launchId?: string }) => {
+    if (locked) return;
+    if (requestId) store.updateRemoval(requestId, reply.status, reply.launchId);
+    locked = reply.status === "approved_locked";
+    output(reply);
+  };
+  const report = (status: string) => publish({ status: removed && status === "pending_verification"
+    ? "removed_registration_pending" : status });
+  try {
+    if (requestId) {
+      store.beginRemoval(requestId);
+      process.send?.(requestId, () => {});
+    }
+    const target = await locateCancellationTarget(store, input, search,
+      number => services.readSupportIntervals(session!.context.pages()[0], number));
+    if (!target.candidate || !["located", "needs_confirmation"].includes(target.status)) return report(target.status);
+    const { caseNumber, progress, rocSubmittedDate } = target.candidate;
+    if (target.status === "needs_confirmation" && store.matchingRegistrations(input).some(row => row.progress !== "未送審"))
+      return report("needs_confirmation");
+    if (progress === "已核准") return report("approved_locked");
+    if (input.progress && progress !== input.progress) return report("needs_confirmation");
+    const local = store.matchingRegistrations(input)[0];
+    const known = store.findByNumber(caseNumber);
+    if (known && (known.category !== "register" || known.progress !== progress ||
+        (local && local.caseNumber !== caseNumber))) return report("needs_confirmation");
+    if (local && !local.caseNumber && (progress !== "未送審" || local.progress !== progress)) return report("needs_confirmation");
+    if (known?.submittedDate && known.submittedDate !== portalSubmittedDate(rocSubmittedDate))
+      return report("needs_confirmation");
+    const filter = { category: "register" as const, caseNumber, progress: [progress] };
+    const result = await search(filter);
+    if (progress === "審核中" && result.total === 0 && !result.cases.length) {
+      const approved = await search({ ...filter, progress: ["已核准"] });
+      if (approved.total === 1 && approved.cases.length === 1 &&
+          approved.cases[0].caseNumber === caseNumber && approved.cases[0].progress === "已核准") {
+        refreshCaseListProgress(store, "register", approved.cases);
+        return report("approved_locked");
+      }
+    }
+    const row = result.cases[0];
+    if (result.total !== 1 || result.cases.length !== 1 || row.caseNumber !== caseNumber ||
+        row.progress !== progress || row.rocSubmittedDate !== rocSubmittedDate) return report("pending_verification");
+    const active = session!;
+    const page = active.context.pages()[0];
+    const draft = progress === "未送審" ? (known ?? local)?.prefill : undefined;
+    const intervals = known?.actual.length ? known.actual :
+      draft?.length && !await page.getByRole("link", { name: "瀏覽", exact: true }).count()
+        ? draft : await services.readSupportIntervals(page, caseNumber);
+    if (!intervals.length || (draft && (draft.length !== intervals.length ||
+        !draft.every(shift => intervals.some(other => sameShift(shift, other)))))) return report("needs_confirmation");
+    if ((input.dates || input.institutionCode) && !intervals.some(shift =>
+      (!input.institutionCode || input.institutionCode === shift.institutionCode) &&
+      (!input.dates || (shift.startAt.slice(0, 10) <= input.dates.to && shift.endAt.slice(0, 10) >= input.dates.from))))
+      return report("needs_confirmation");
+    const original = { localId: known?.localId ?? local?.localId ?? randomUUID(), caseNumber, progress, intervals };
+    const find = async () => [original];
+    const remove = async (plan: CancellationPlan) => {
+      console.log("已核對唯一案號，涉及全案 " + intervals.length + " 個時段。請在 Chrome 核對並親自確認。");
+      await services.handoffRemoval(page, plan);
+      report("ready_for_review");
+      if (!await services.waitForRemoval(page)) return;
+      const outcome = await verifyRemovalResult(store, caseNumber, plan.progress, search);
+      if (outcome === "approved_locked") { report(outcome); return; }
+      if (outcome === "pending_verification") return;
+      if (known || local) store.recordRemoval(original.localId, caseNumber, plan.progress);
+      removed = true;
+      report(outcome);
+      return { caseNumber, outcome } as const;
+    };
+    if (!input.changes) {
+      const prepared = await prepareCancellation({ caseNumber }, { find, handoff: async () => true });
+      if (prepared.status !== "ready_for_review") return report(prepared.status);
+      if (!await remove(prepared.plan)) report("pending_verification");
+      return;
+    }
+    const changes = input.changes.map(item => ({ original: item.original,
+      replacement: parseSubmittedIntervals([item.replacement])[0] }));
+    const visits = (shifts: readonly Interval[]) => shifts.map(shift => {
+      const replacement = input.changes.find(item => sameShift(item.original, shift))?.replacement;
+      if (replacement) return replacement;
+      const code = shift.institutionCode;
+      const name = input.changes.find(item => item.replacement.code === code)?.replacement.name ??
+        input.institutions?.find(item => item.code === code)?.name ??
+        store.findInstitutions().find(item => item.code === code)?.name;
+      if (!name) throw Error("missing_institution");
+      return { name, code, times: [{ startDate: shift.startAt.slice(0,10), startTime: shift.startAt.slice(11).replace(":", ""),
+        endDate: shift.endAt.slice(0,10), endTime: shift.endAt.slice(11).replace(":", "") }] };
+    });
+    const registration = parseLaunchInput({ groups: [visits(intervals)] });
+    const next = parseRegistration(registration.groups[0]);
+    await resolveRegistration(next, store, async () => { throw Error("missing_institution"); }, false);
+    const changed = await prepareChange({ caseNumber }, changes, { find, cancellation: remove,
+      prepareRegistration: async shifts => {
+        if (!shifts.every(shift => parseSubmittedIntervals(registration.groups[0]).some(item => sameShift(shift,item)))) return false;
+        const launchId = randomUUID();
+        const grant = store.registerLaunches.begin(launchId, registration.snapshot, Date.now() + 60000);
+        if (!grant || !store.registerLaunches.accept(grant)) return false;
+        let ready = false;
+        await services.runRegisterCommand(active.context, store, { input: next }, console.error, () => report("pending_verification"),
+          result => {
+            if (result.status === "ready_for_review") {
+              ready = true;
+              if (!requestId) console.log("重新登錄本機識別碼 " + result.localId);
+              publish({ status: "registration_preview", launchId });
+            }
+          }, { localId: launchId, requireAll: true }, open);
+        return ready;
+      } });
+    if (changed.status !== "ready_for_review") report(changed.status);
+  } catch {
+    report("pending_verification");
+  } finally {
+    store.close();
+    const active = session as Awaited<ReturnType<typeof openSession>> | undefined;
+    if (active) await active.closed;
+  }
+}

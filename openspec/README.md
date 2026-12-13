@@ -11,7 +11,7 @@
 |[portal-browser](specs/portal-browser/spec.md)|專用 Chrome 與受控頁面動作|無|
 |[case-query](changes/add-case-query/specs/case-query/spec.md)|查案、同步與送審結果核對|records、browser|
 |[register](specs/register/spec.md)|準備登錄|query、records、browser|
-|[change](changes/add-change/specs/change/spec.md)|準備變更與撤案後重申|query、records、browser、register、cancel|
+|[change](changes/add-change/specs/change/spec.md)|刪除或撤案後重新登錄|query、records、browser、register、cancel|
 |[cancel](changes/add-cancel/specs/cancel/spec.md)|準備撤案或註銷|query、records、browser|
 |[local-interfaces](changes/add-local-interfaces/specs/local-interfaces/spec.md)|CLI 與 MCP stdio 業務入口|各 workflow|
 |[platform-packaging](changes/add-platform-packaging/specs/platform-packaging/spec.md)|Skills、安裝包、Setup、Doctor|interfaces|

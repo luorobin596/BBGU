@@ -93,6 +93,14 @@ export function registrationListEvidence(store: CaseStore, result: {
   return { complete, cases };
 }
 
+export function cachedCaseSummary(store: CaseStore, query: Query): Summary | undefined {
+  if (!query.caseNumber) return;
+  const cached = store.findByNumber(query.caseNumber);
+  if (!cached || cached.progress !== "已核准" || cached.state !== "submitted") return;
+  if (!matches(query, { ...cached, progress: cached.progress, caseNumber: query.caseNumber, intervals: cached.actual })) return;
+  return { localId: cached.localId, progress: cached.progress, submittedDate: cached.submittedDate };
+}
+
 export async function queryCases(store: CaseStore, query: Query, readPages: ReadPages, forceRefresh = false) {
   const results = new Map<string, Summary>();
   const coverage: { progress?: string[]; status: ResultPage["coverage"]; dates?: Dates }[] = [];
@@ -102,10 +110,9 @@ export async function queryCases(store: CaseStore, query: Query, readPages: Read
       (!validDay(query.dates.from) || !validDay(query.dates.to) || query.dates.from > query.dates.to)))
     return response("local", "needs_input");
 
-  const cached = query.caseNumber && store.findByNumber(query.caseNumber);
-  if (!forceRefresh && cached && cached.progress === "已核准" && cached.state === "submitted" &&
-      matches(query, { ...cached, progress: cached.progress, caseNumber: query.caseNumber!, intervals: cached.actual })) {
-    results.set(cached.localId, { localId: cached.localId, progress: cached.progress, submittedDate: cached.submittedDate });
+  const cached = forceRefresh ? undefined : cachedCaseSummary(store, query);
+  if (cached) {
+    results.set(cached.localId, cached);
     return response("local", "ok");
   }
 

@@ -46,6 +46,7 @@ async function start(file: string, decide: (message: string) => Promise<ElicitRe
   return { client, stderr: () => stderr, call: async (name: string, args: Record<string, unknown>) => {
     const reply = await client.callTool({ name: "bbgu_register_" + name, arguments: args });
     expect(JSON.stringify(reply)).not.toMatch(/BBGU_PRIVATE_RAW|nonce|records.sqlite/);
+    expect(JSON.stringify(reply.content).includes("你有成功送出申請了嗎？")).toBe(reply.structuredContent?.status === "accepted");
     return reply.structuredContent!;
   } };
 }

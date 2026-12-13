@@ -146,6 +146,7 @@ interface RegistrationActions {
   report?: (result: RegistrationResult) => void;
   interrupted?: () => boolean;
   launchId?: string;
+  requireAll?: boolean;
 }
 
 export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[][], actions: RegistrationActions) {
@@ -184,7 +185,7 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
       if (decision === "pending_verification") result.unverified.push(shift);
       return decision === "clear";
     });
-    if (!clear.length) {
+    if (!clear.length || (actions.requireAll && clear.length !== intervals.length)) {
       if (result.duplicates.length === intervals.length) result.status = "all_duplicate";
       actions.report?.(result);
       continue;

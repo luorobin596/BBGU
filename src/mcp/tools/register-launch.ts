@@ -1,3 +1,4 @@
+import { queryConnection } from "../query-connection.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,14 +11,22 @@ import type { RegisterLaunchGrant } from "../../records/register-launches.js";
 import { launchInput, launchReceiptInput, parseLaunchInput } from "../../workflows/register-launch-input.js";
 import { toolResult } from "../tool-result.js";
 
+const followUp = "請在對話中詢問本人：「送出申請後請回來告訴我。你有成功送出申請了嗎？」本人明確回答後用 bbgu_register_report 逐組保存進度。";
+
+function launchResult(receipt: Record<string, unknown>) {
+  const reply = toolResult(receipt);
+  if (receipt.status === "accepted") reply.content.push({ type: "text", text: followUp });
+  return reply;
+}
+
 export const registerLaunchTool = {
   name: "bbgu_register_launch",
-  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，提醒本人完成本筆操作後關閉整個 BBGU 專用 Chrome 視窗，關窗後才能開始下一次登錄。",
+  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，提醒本人完成本筆操作後關閉整個 BBGU 專用 Chrome 視窗，關窗後才能開始下一次登錄。" + followUp,
   inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
 };
 export const registerLaunchReceiptTool = {
   name: "bbgu_register_launch_receipt",
-  description: "在回覆中斷時查回原本機識別碼的啟動回執。",
+  description: "在回覆中斷時查回原本機識別碼的啟動回執。收到 accepted 且尚未確認送件時，" + followUp,
   inputSchema: z.toJSONSchema(launchReceiptInput, { target: "draft-07" }) as { type: "object" },
 };
 
@@ -74,7 +83,7 @@ export async function callRegisterLaunch(server: Server, options: LaunchOptions 
     store = options.createStore();
     const launches = store.registerLaunches;
     const receipt = launches.receipt(localId, request?.snapshot);
-    if (!request || receipt.status === "accepted" || receipt.status === "request_mismatch") return toolResult(receipt);
+    if (!request || receipt.status === "accepted" || receipt.status === "request_mismatch") return launchResult(receipt);
     if (receipt.status !== "not_found") return toolResult({ status: "request_closed", localId });
 
     const grant = launches.begin(localId, request.snapshot, Date.now() + 5 * 60_000);
@@ -92,17 +101,17 @@ export async function callRegisterLaunch(server: Server, options: LaunchOptions 
         if (decision.action !== "accept" || signal.aborted) return toolResult({ status: "cancelled", localId });
       }
 
-      const exited = (options.dispatch ?? dispatchRegisterLaunch)(grant);
+      const exited = options.dispatch ? options.dispatch(grant) : queryConnection(server).register(grant) ?? dispatchRegisterLaunch(grant);
       const until = Date.now() + (options.handoffTimeout ?? 5_000);
       do {
         const result = launches.receipt(localId);
-        if (result.status === "accepted") return toolResult(result);
+        if (result.status === "accepted") return launchResult(result);
         if (exited() || signal.aborted) break;
         await delay(30);
       } while (Date.now() < until);
       launches.revoke(localId);
       const result = launches.receipt(localId);
-      return toolResult(result.status === "accepted" ? result : { status: "handoff_failed", localId });
+      return launchResult(result.status === "accepted" ? result : { status: "handoff_failed", localId });
     } catch (error) {
       const timedOut = error instanceof McpError && error.code === ErrorCode.RequestTimeout;
       return toolResult({ status: timedOut ? "confirmation_timeout" : "launch_failed", localId }, true);

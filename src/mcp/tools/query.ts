@@ -1,0 +1,63 @@
+import { queryConnection } from "../query-connection.js";
+import { z } from "zod";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
+import { validateQueryRequest } from "../../workflows/query-command.js";
+import { queryFailure } from "../../cli/query-failure.js";
+import { toolResult } from "../tool-result.js";
+
+const progress = z.enum(["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"]);
+const field = z.string().trim().min(1).max(128);
+const input = z.strictObject({
+  category: z.enum(["register", "change", "cancel"]), progress: z.array(progress).min(1).max(7).optional(),
+  startTime: z.string().optional(), endTime: z.string().optional(),
+  forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
+  caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
+  institutionName: field.optional(), institutionCode: field.optional(), forceRefresh: z.boolean().optional(),
+});
+const reply = z.union([queryFailure, z.strictObject({
+  status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
+  missingDetails: z.number().int().positive().optional(),
+  cases: z.array(z.strictObject({ localId: z.uuid(), progress, submittedDate: z.iso.date().nullable() })),
+})]);
+export const queryTool = { name: "bbgu_case_query", description: "先查本機案件。查特定班次請用日期、機構與 HH:mm 的 startTime、endTime，省略 progress 自動選路。保留專用 Chrome 可沿用登入接續操作。",
+  inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
+
+type Failure = z.infer<typeof queryFailure>;
+
+export function queryError({ stage, reason }: Failure) {
+  const result = toolResult({ status: "failed", stage, reason }, true);
+  result.content.push({ type: "text", text: "查詢停止於「" + stage + "」，原因為「" + reason + "」。請向本人回報這兩項，無法據此判定案件進度。" });
+  return result;
+}
+
+export async function callQuery(server: Server, enabled: boolean, args: unknown, callId: RequestId, signal: AbortSignal) {
+  const parsed = input.safeParse(args);
+  if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
+  try { validateQueryRequest(parsed.data); } catch (error) {
+    return toolResult({ status: error instanceof Error && error.message === "missing_query_key" ? "needs_input" : "invalid_input" }, true);
+  }
+  if (!enabled) return toolResult({ status: "host_unverified" }, true);
+  try {
+    const approval = await server.elicitInput({ mode: "form",
+      message: "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
+      requestedSchema: { type: "object", properties: {} },
+    }, { relatedRequestId: callId, signal, timeout: 55_000 });
+    if (approval.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });
+  } catch { return queryError({ status: "failed", stage: "查詢授權", reason: "未取得核准" }); }
+  try {
+    const data = reply.safeParse(await queryConnection(server).query(parsed.data));
+    if (!data.success) return queryError({ status: "failed", stage: "接收查詢結果", reason: "回覆格式不符" });
+    const result = data.data;
+    if (result.status === "failed") return queryError(result);
+    const response = toolResult(result);
+    if (queryConnection(server).reusable) response.content.push({ type: "text",
+      text: "保留專用 Chrome 可在本對話接續操作，全部完成後再自行關窗。" });
+    if (result.missingDetails) response.content.push({ type: "text",
+      text: "平台有查詢結果，其中 " + result.missingDetails + " 筆缺少可核對的機構及時段明細。尚無法確認是否為指定班次。" });
+    return response;
+  } catch (error) {
+    if (error instanceof Error && error.message === "session_busy") return toolResult({ status: "session_busy" }, true);
+    return queryError({ status: "failed", stage: "接收查詢結果", reason: "查詢程序中斷" });
+  }
+}

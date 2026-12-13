@@ -23,12 +23,12 @@ export async function checkRegistrationWithSessionInUse(store: CaseStore, comman
 
 export async function runRegisterCommand(context: BrowserContext, store: CaseStore, command: RegistrationCommand,
   report: (step: string) => void, failed: (error: unknown, step: string) => void,
-  publish: (result: RegistrationResult) => void, launch?: { localId: string; reviewTimeout?: number }) {
+  publish: (result: RegistrationResult) => void, launch?: { localId: string; reviewTimeout?: number; requireAll?: boolean },
+  open = createPortalNavigator()) {
   let closed = false;
   context.once("close", () => { closed = true; });
   const control = context.pages()[0] ?? await context.newPage();
   control.setDefaultTimeout(15_000);
-  const open = createPortalNavigator();
   const reportLogin = (step: string) => {
     if (step === "等待本人在 Chrome 完成登入驗證") report(step);
   };
@@ -43,7 +43,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
       step = "開啟案件查詢";
       await open(control, "case-query", reportLogin);
       const result = await inspectQueryPage(control, filter, next => { step = next; });
-      return registrationListEvidence(store, result, purpose);
+      return registrationListEvidence(store, result, launch?.requireAll ? "reconcile" : purpose);
     } catch (error) {
       if (error instanceof Error && ["portal_login_required", "portal_menu_unavailable", "unexpected_origin"].includes(error.message))
         interrupted = true;
@@ -106,6 +106,6 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
     },
     interrupted: () => interrupted || closed || (launch !== undefined && control.isClosed()),
     report: publish,
-    launchId: launch?.localId,
+    launchId: launch?.localId, requireAll: launch?.requireAll,
   });
 }

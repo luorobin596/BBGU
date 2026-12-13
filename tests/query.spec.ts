@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "playwright";
 import { join } from "node:path";
-import { readCaseQueryTotal } from "../src/browser/query";
+import { describeQueryFailure, queryFailure } from "../src/cli/query-failure";
+import { inspectQueryPage, readCaseQueryTotal } from "../src/browser/query";
 import { portalHome } from "../src/browser/portal";
 import { CaseStore } from "../src/records/store";
 import { queryCases, refreshCaseListProgress, type PortalCase, type Query, type ResultPage } from "../src/workflows/case-query";
@@ -190,4 +191,47 @@ test("case summaries retain the same public fields for cached and refreshed resu
   } finally {
     store.close();
   }
+});
+
+test("query fills a fresh form without clickable labels or the optional status 05", async () => {
+  const actions: string[] = [];
+  let submitted = false;
+  const control = (key: string) => ({
+    filter() { return this; },
+    waitFor: async () => { actions.push("wait " + key); },
+    locator: (id: string) => control(id),
+    getByRole: (_role: string, options: { name: string }) => control(options.name),
+    inputValue: async () => key === "select#SearchType" ? "01" : "",
+    isVisible: async () => true,
+    count: async () => key === "#SearchStatus2_05" ? 0 : 1,
+    isChecked: async () => {
+      if (key === "#SearchStatus2_05") throw Error("missing_status");
+      return key === "#SearchStatus2_02";
+    },
+    check: async () => { actions.push("check " + key); },
+    uncheck: async () => { actions.push("uncheck " + key); },
+    fill: async (value: string) => { actions.push("fill " + key + " " + value); },
+    all: async () => [],
+    click: async () => { actions.push("click " + key); submitted = true; },
+  });
+  const fixture = {
+    url: () => portalHome,
+    locator: control,
+    getByText: (pattern: string | RegExp) =>
+      (submitted ? queryResultPage("查詢成功！共 0 筆資料") : queryResultPage()).getByText(pattern),
+  } as unknown as Page;
+  const result = await inspectQueryPage(fixture, { category: "register", progress: ["審核中"], caseNumber: "DEMO" });
+  expect(result.total).toBe(0);
+  expect(actions).toEqual(["wait #main_form", "check 其他狀態", "check #SearchStatus2_01",
+    "uncheck #SearchStatus2_02", "fill #main_form #SUP_ID DEMO", "click 送出"]);
+});
+
+test("query errors identify the step without exposing form data to MCP", () => {
+  const failure = describeQueryFailure("設定進度「審核中」", Error("strict mode violation PRIVATE_CASE"));
+  expect(queryFailure.parse(failure)).toEqual({ status: "failed", stage: "申請進度", reason: "符合多個控制項" });
+  expect(queryFailure.safeParse({ ...failure, reason: "PRIVATE_CASE" }).success).toBe(false);
+  const timeout = Object.assign(Error("PRIVATE_CASE"), { name: "TimeoutError" });
+  expect(describeQueryFailure("選取申請類別（SearchType）", timeout)).toEqual({
+    status: "failed", stage: "申請類別", reason: "等待逾時",
+  });
 });

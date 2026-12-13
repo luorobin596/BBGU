@@ -1,7 +1,12 @@
-import { pathToFileURL } from "node:url";
+import { queryConnection } from "./query-connection.js";
+import { removalTools, callRemoval } from "./tools/removal.js";
+import { reportTool, callReport } from "./tools/register-report.js";
+import { realpathSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { queryTool, callQuery } from "./tools/query.js";
 import { toolResult } from "./tool-result.js";
 import {
   institutionLookupInput, institutionLookupTool, registerTool, registrationInput, type createRegistrationRunner,
@@ -13,14 +18,18 @@ import { CaseStore, defaultCaseFile } from "../records/store.js";
 
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
 
-export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions) {
+export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions, queryEnabled = false) {
   const server = new Server({ name: "bbgu-local", version: "0.1.1" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
-  server.onclose = () => { void register?.close(); };
+  server.onclose = () => { queryConnection(server).close(); void register?.close(); };
   const registrationTools = launch ? [registerLaunchTool, registerLaunchReceiptTool]
     : [registerTool, institutionLookupTool, registerLaunchTool, registerLaunchReceiptTool];
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...registrationTools, ...settingsTools] }));
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...registrationTools, ...removalTools, reportTool, queryTool, ...settingsTools] }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId, signal }) => {
+    if (removalTools.some(tool => tool.name === params.name))
+      return callRemoval(server, queryEnabled, params.name, params.arguments, requestId, signal);
+    if (params.name === reportTool.name) return callReport(server, queryEnabled, params.arguments, requestId, signal);
+    if (params.name === queryTool.name) return callQuery(server, queryEnabled, params.arguments, requestId, signal);
     if (params.name === registerLaunchTool.name || params.name === registerLaunchReceiptTool.name) {
       return callRegisterLaunch(server, launch, params.name, params.arguments, requestId, signal);
     }
@@ -55,7 +64,8 @@ const isMain = import.meta.main ?? (process.argv[1] && import.meta.url === pathT
 if (isMain) {
   try {
     if (formalRegisterEnabled()) {
-      await serveMcp(undefined, { file: defaultCaseFile() }, { createStore: () => new CaseStore() });
+      const cli = fileURLToPath(new URL("../cli/index.js", import.meta.url));
+      await serveMcp(undefined, { file: defaultCaseFile() }, { createStore: () => new CaseStore() }, realpathSync(cli) === cli);
     } else {
       await serveMcp();
     }

@@ -1,0 +1,77 @@
+import { queryConnection } from "../query-connection.js";
+import { fork } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { cancelInput, changeInput, parseRemoval } from "../../workflows/removal-input.js";
+import { CaseStore } from "../../records/store.js";
+import { toolResult } from "../tool-result.js";
+
+const lookup = cancelInput.omit({ progress: true });
+const receipt = z.strictObject({ requestId: z.uuid() });
+const schema = (input: z.ZodObject) => z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" };
+export const removalTools = [
+  { name: "bbgu_removal_lookup", description: "僅查本機待處理案件的識別碼及進度，不開啟網頁。", inputSchema: schema(lookup) },
+  { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。", inputSchema: schema(cancelInput) },
+  { name: "bbgu_change", description: "核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
+  { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。", inputSchema: schema(receipt) },
+];
+
+export async function callRemoval(server: Server, enabled: boolean, name: string, args: unknown,
+  callId: RequestId, signal: AbortSignal) {
+  if (!enabled) return toolResult({ status: "host_unverified" }, true);
+  if (name === "bbgu_removal_lookup") {
+    const parsed = lookup.safeParse(args);
+    if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
+    try { parseRemoval("cancel", parsed.data); }
+    catch { return toolResult({ status: "invalid_input" }, true); }
+    try {
+      const store = new CaseStore();
+      try {
+        const matches = store.matchingRegistrations(parsed.data);
+        if (matches.length !== 1) return toolResult({ status: matches.length ? "needs_confirmation" : "not_found" });
+        const { localId, progress } = matches[0];
+        if (!progress || !["未送審", "審核中", "已核准"].includes(progress)) return toolResult({ status: "needs_confirmation" });
+        return toolResult({ status: progress === "已核准" ? "approved_locked" : "located", localId, progress });
+      } finally { store.close(); }
+    } catch { return toolResult({ status: "failed" }, true); }
+  }
+  if (name === "bbgu_removal_result") {
+    const parsed = receipt.safeParse(args);
+    if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
+    try {
+      const store = new CaseStore();
+      try { return toolResult(store.removalResult(parsed.data.requestId)); } finally { store.close(); }
+    } catch { return toolResult({ status: "failed" }, true); }
+  }
+  const command = name === "bbgu_change" ? "change" : "cancel";
+  let input;
+  try { input = parseRemoval(command, args); } catch { return toolResult({ status: "invalid_input" }, true); }
+  const requestId = randomUUID();
+  try {
+    const actions = ["查詢並同步案件進度，未送審準備刪除，審核中準備申請撤案，所有支援時段均受影響。最後確認由你在 Chrome 操作。"];
+    if (command === "change") actions.push("原案移除後啟動重新登錄，保留其他時段。", "保存重新登錄的申請資料至本機。");
+    for (const action of actions) {
+      if (signal.aborted) return toolResult({ status: "not_applied" });
+      const decision = await server.elicitInput({ mode: "form", message: [action, requestId, JSON.stringify(input)].join("\n"),
+        requestedSchema: { type: "object", properties: {} } }, { relatedRequestId: callId, signal, timeout: 55_000 });
+      if (decision.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });
+    }
+    if (await queryConnection(server).remove(command, requestId, input))
+      return toolResult({ status: "accepted", requestId });
+    const worker = fork(new URL("../../cli/index.js", import.meta.url), [command, "--input", "-"], {
+      execArgv: [], detached: true, stdio: ["pipe", "ignore", "ignore", "ipc"], env: { PATH: "/usr/bin:/bin" },
+    });
+    await new Promise<void>((resolve, reject) => {
+      worker.once("error", reject);
+      worker.stdin!.once("error", reject);
+      worker.once("disconnect", () => reject(Error("disconnected")));
+      worker.once("message", message => message === requestId ? resolve() : reject(Error("unexpected_reply")));
+      worker.stdin!.end(JSON.stringify({ requestId, input }));
+    });
+    if (worker.connected) worker.disconnect();
+    worker.unref();
+    return toolResult({ status: "accepted", requestId });
+  } catch { return toolResult({ status: "needs_verification", requestId }, true); }
+}

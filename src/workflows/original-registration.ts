@@ -44,9 +44,10 @@ export async function findOriginalRegistration(selection: OriginalSelection, fin
       (!dates || (shift.startAt.slice(0, 10) <= dates.to && shift.endAt.slice(0, 10) >= dates.from)))),
   );
   const [original] = records;
+  if (records.length === 1 && original.progress === "已核准") return { status: "approved_locked" } as const;
   if (records.length !== 1 || !original.caseNumber.trim() || !original.intervals.length ||
       !original.intervals.every(validInterval) || !uniqueShifts(original.intervals) ||
-      !["審核中", "已核准"].includes(original.progress)) {
+      !["未送審", "審核中"].includes(original.progress)) {
     return { status: "needs_confirmation" } as const;
   }
   return { status: "identified", original } as const;

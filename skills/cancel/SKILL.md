@@ -1,10 +1,16 @@
 ---
 name: cancel
-description: 使用者要撤回審核中的案件或註銷已核准案件時使用。
+description: 使用者要刪除、註銷、撤銷或撤回申請時使用。
 ---
 
-# 撤案與註銷
+# 刪除與申請撤案
 
-透過業務工具查明目標、狀態與影響日期。目標不唯一時請本人選擇。準備到最後確認畫面，由本人親自撤案或註銷。結果未知時由查詢流程核實。
+已核准案件禁止變更、撤銷、註銷或刪除。未送審刪除整筆申請，審核中申請撤案。變更時間或地點均先核實原案已移除，再重新登錄，保留其餘班次。
 
-執行前確認對應的本機 MCP 工具可用。若工具尚未安裝或實作，回報此功能目前無法執行，勿改用 Agent 的通用瀏覽器工具。
+先呼叫 `bbgu_removal_lookup`，提供案件 localId、本人提供的 caseNumber 或 dates（from 和 to 皆為 YYYY-MM-DD），可加 institutionCode。只查本機，勿把登錄啟動識別碼當成案件 localId。located 時沿用回傳的 localId 與 progress。not_found 時用本人提供的日期或案號，未知進度可省略。多筆或條件不明先請本人補充。
+
+先說明所有支援時段都會被移除。確認本人要移除整案後，呼叫 `bbgu_cancel` 並傳入原案條件。只改部分班次請改用變更流程。
+
+工具會在同次登入核對平台，審核中查無才單查已核准。勿另開查詢或使用通用瀏覽器。accepted 只代表啟動。保存 requestId，請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。請本人先保留視窗，回到對話告知結果。
+
+本人回覆後用原 requestId 呼叫 `bbgu_removal_result`，勿重發操作。started 或 ready_for_review 表示仍在進行。approved_locked 要告知「該案件已核准，無法變更或刪除」。needs_confirmation、pending_verification、逾時或中斷均停下請本人核對，不能推定成功。deleted 表示已核實刪除，withdrawn 表示已查到申請撤案。完成後由本人關閉整個專用 Chrome。

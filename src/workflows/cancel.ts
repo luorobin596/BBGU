@@ -1,58 +1,45 @@
 import type { Interval } from "../records/store.js";
-import { sameShift } from "./check-shifts.js";
-import { findOriginalRegistration, uniqueShifts, type FindOriginal, type OriginalRegistration,
+import { findOriginalRegistration, type FindOriginal, type OriginalRegistration,
   type OriginalSelection } from "./original-registration.js";
 
-type CancellationPlan = {
+export type CancellationPlan = {
   original: OriginalRegistration;
   affected: readonly Interval[];
+  section: "case-query";
 } & (
-  { action: "withdraw"; section: "case-query"; progress: "審核中" } |
-  { action: "cancel"; section: "cancel"; progress: "未送審" }
+  { action: "withdraw"; progress: "審核中" } |
+  { action: "delete"; progress: "未送審" }
 );
 
-type CancellationEvidence = {
+export function cancellationPlan(original: OriginalRegistration): CancellationPlan | undefined {
+  const base = { original, affected: original.intervals, section: "case-query" as const };
+  if (original.progress === "審核中") return { ...base, action: "withdraw", progress: original.progress };
+  if (original.progress === "未送審") return { ...base, action: "delete", progress: original.progress };
+}
+
+export type CancellationEvidence = {
   caseNumber: string;
-  outcome: "withdrawn" | "cancelled" | "abandoned" | "unknown";
-  intervals?: readonly Interval[];
+  outcome: "withdrawn" | "deleted" | "abandoned" | "unknown";
 };
 
 export function verifyCancellation(plan: CancellationPlan, evidence?: CancellationEvidence) {
-  if (evidence?.caseNumber !== plan.original.caseNumber) return { status: "pending_verification" } as const;
-  if (evidence.outcome === "abandoned") return { status: "abandoned" } as const;
-  if (plan.action === "withdraw" && evidence.outcome === "withdrawn") {
-    return { status: "verified", confirmed: plan.affected } as const;
-  }
-  if (plan.action === "cancel" && evidence.outcome === "cancelled" && evidence.intervals?.length &&
-      uniqueShifts(evidence.intervals) &&
-      evidence.intervals.every(shift => plan.affected.some(expected => sameShift(shift, expected)))) {
-    const confirmed = evidence.intervals;
-    const remaining = plan.affected.filter(shift => !confirmed.some(value => sameShift(value, shift)));
-    return { status: remaining.length ? "partial" : "verified", confirmed, remaining } as const;
+  if (evidence?.caseNumber === plan.original.caseNumber) {
+    if (evidence.outcome === "abandoned") return { status: "abandoned" } as const;
+    if (evidence.outcome === (plan.action === "withdraw" ? "withdrawn" : "deleted"))
+      return { status: "verified", confirmed: plan.affected } as const;
   }
   return { status: "pending_verification" } as const;
 }
 
 export async function prepareCancellation(
   selection: OriginalSelection,
-  intervals: readonly Interval[] | undefined,
   actions: { find: FindOriginal; handoff: (plan: CancellationPlan) => Promise<boolean> },
 ) {
   try {
     const found = await findOriginalRegistration(selection, actions.find);
     if (found.status !== "identified") return found;
-    const { original } = found;
-    let plan: CancellationPlan;
-    if (original.progress === "審核中") {
-      plan = { original, affected: original.intervals, action: "withdraw", section: "case-query", progress: "審核中" };
-    } else {
-      if (!intervals?.length || !uniqueShifts(intervals) ||
-          !intervals.every(shift => original.intervals.some(value => sameShift(shift, value)))) {
-        return { status: "needs_confirmation" } as const;
-      }
-      plan = { original, affected: intervals, action: "cancel", section: "cancel", progress: "未送審" };
-    }
-    if (!await actions.handoff(plan)) return { status: "needs_confirmation" } as const;
+    const plan = cancellationPlan(found.original);
+    if (!plan || !await actions.handoff(plan)) return { status: "needs_confirmation" } as const;
     return { status: "ready_for_review", plan } as const;
   } catch {
     return { status: "pending_verification" } as const;

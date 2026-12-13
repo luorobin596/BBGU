@@ -16,3 +16,5 @@
 早期 Unix socket 試作的測試與結果可從 Git `5b613b3` 及 [1.1 實測紀錄](../../openspec/changes/add-local-interfaces/tasks.md#11-實測紀錄) 查閱。
 
 標準業務入口在未驗宿主回傳 `host_unverified`。執行 `npm test -- tests/mcp-register.spec.ts` 可透過 stdio SDK、虛構案件及替身頁面驗證登錄預覽。
+
+- [查詢工作階段與業務交接](query-connection.ts)

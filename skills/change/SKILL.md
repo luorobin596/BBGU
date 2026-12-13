@@ -1,10 +1,18 @@
 ---
 name: change
-description: 使用者要調整既有案件的支援內容時使用。
+description: 使用者要變更支援日期、時間或機構時使用。
 ---
 
-# 變更支援案件
+# 變更與重新登錄
 
-透過業務工具核實案件與狀態，說明受影響的支援時段。若需撤案重申，先取得本人決定並核實撤案結果。保留其餘時段，由本人確認並執行最後操作。
+已核准案件禁止變更、撤銷、註銷或刪除。未送審刪除整筆申請，審核中申請撤案。變更時間或地點均先核實原案已移除，再重新登錄，保留其餘班次。
 
-執行前確認對應的本機 MCP 工具可用。若工具尚未安裝或實作，回報此功能目前無法執行，勿改用 Agent 的通用瀏覽器工具。
+先呼叫 `bbgu_removal_lookup`，提供案件 localId、本人提供的 caseNumber 或 dates（from 和 to 皆為 YYYY-MM-DD），可加 institutionCode。只查本機，勿把登錄啟動識別碼當成案件 localId。located 時沿用回傳的 localId 與 progress。not_found 時用本人提供的日期或案號，未知進度可省略。多筆或條件不明先請本人補充。
+
+說明原案全部時段都會被移除，重登需要本人另行確認送件。核對本人指定的新舊班次後，呼叫 `bbgu_change`。除原案條件外，changes 每項含 original（institutionCode、startAt 和 endAt，台灣時間 YYYY-MM-DDTHH:mm）及 replacement（code、name、times 內一組 startDate、endDate、startTime、endTime，日期 YYYY-MM-DD，時間 HHmm）。其他機構可用 institutions 陣列補 code 和 name。保留未指定修改的班次。勿另行呼叫刪除或登錄。
+
+工具會在同次登入核對平台，審核中查無才單查已核准。勿另開查詢或使用通用瀏覽器。accepted 只代表啟動。保存 requestId，請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。請本人先保留視窗，回到對話告知結果。
+
+本人回覆後用原 requestId 呼叫 `bbgu_removal_result`，勿重發操作。started 或 ready_for_review 表示仍在進行。approved_locked 要告知「該案件已核准，無法變更或刪除」。needs_confirmation、pending_verification、逾時或中斷均停下請本人核對，不能推定成功。deleted 表示已核實刪除，withdrawn 表示已查到申請撤案。完成後由本人關閉整個專用 Chrome。
+
+deleted 或 withdrawn 只是第一段結果，先保留視窗等候重登。removed_registration_pending 表示原案已移除，重登待核對，切勿重做移除。registration_preview 時提醒本人核對預覽並自行送件或保留草稿，詢問「送出申請後請回來告訴我。你有成功送出申請了嗎？」本人明確回覆後用結果的 launchId、group 1 呼叫 `bbgu_register_report`，已送出填 progress 審核中，暫不送出填未送審，只有 recorded 才回報已記錄。

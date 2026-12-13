@@ -128,7 +128,7 @@ export class CaseStore {
     const find = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
       WHERE c.category='register' AND i.source='prefill' AND i.institutionCode=?
       AND i.startAt < ? AND i.endAt > ?
-      AND (c.state <> 'submitted' AND c.caseNumber IS NULL OR c.state='submitted' AND EXISTS (
+      AND (c.state <> 'submitted' AND c.caseNumber IS NULL AND coalesce(c.progress,'') <> '已刪除' OR c.state='submitted' AND EXISTS (
         SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='submitted' AND e.id > ?))`);
     return [...new Set(intervals.flatMap(interval =>
       find.all(interval.institutionCode, interval.endAt, interval.startAt, checkedThrough ?? null)
@@ -184,6 +184,34 @@ export class CaseStore {
   private validateSubmitted(data: VerifiedCase) {
     if (data.progress === "未送審" || !data.actual.length || !data.progress.trim() || !/^\d{4}-\d\d-\d\d$/.test(data.submittedDate) ||
         new Date(data.submittedDate).toISOString().slice(0, 10) !== data.submittedDate) throw Error("incomplete_case");
+  }
+
+  previewNames(localId: string, shift: Interval): string[] {
+    const row = this.#db.prepare(`SELECT r.input,l.groupIndex FROM register_launch_cases l
+      JOIN register_launches r ON l.launchId=r.localId WHERE l.caseId=?`).get(localId);
+    if (!row || typeof row.input !== "string") return [];
+    try {
+      const group = JSON.parse(row.input).groups[Number(row.groupIndex)];
+      return group.flatMap((visit: { name: string; code?: string; times: {
+        startDate: string; startTime: string; endDate: string; endTime: string }[] }) =>
+        (!visit.code || visit.code === shift.institutionCode) && visit.times.some(time =>
+          time.startDate + "T" + time.startTime === shift.startAt.replace(":", "") &&
+          time.endDate + "T" + time.endTime === shift.endAt.replace(":", "")) ? [visit.name] : []);
+    } catch { return []; }
+  }
+
+  bindPreviewDraft(localId: string, caseNumber: string) {
+    return this.transaction(() => {
+      const at = this.now().toISOString();
+      const result = this.#db.prepare(`UPDATE cases SET caseNumber=?,progress='未送審',lastCheckedAt=?
+        WHERE localId=? AND category='register' AND caseNumber IS NULL AND submittedDate IS NULL
+        AND state IN ('ready_for_review','pending_verification') AND (progress IS NULL OR progress='未送審')
+        AND EXISTS (SELECT 1 FROM events WHERE localId=? AND result='ready_for_review')`)
+        .run(caseNumber, at, localId, localId);
+      if (!result.changes) throw Error("case_identity_conflict");
+      this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,?)").run(localId, at, "verified:未送審");
+      return localId;
+    });
   }
 
   syncDraft(data: Pick<VerifiedCase, "caseNumber" | "category">, prefill: Interval[]) {
@@ -249,6 +277,69 @@ export class CaseStore {
       if (state === "submitted" && data.category === "register") this.#institutions.qualifyBySupportDays(now);
       return id;
     });
+  }
+
+  beginRemoval(requestId: string) {
+    this.#db.prepare("INSERT INTO removal_requests(requestId,status) VALUES(?, 'started')").run(requestId);
+  }
+
+  updateRemoval(requestId: string, status: string, launchId?: string) {
+    this.#db.prepare("UPDATE removal_requests SET status=?,launchId=coalesce(?,launchId) WHERE requestId=?")
+      .run(status, launchId ?? null, requestId);
+  }
+
+  removalResult(requestId: string) {
+    const row = this.#db.prepare("SELECT status,launchId FROM removal_requests WHERE requestId=?").get(requestId);
+    return row ? { status: String(row.status), launchId: row.launchId ?? undefined } : { status: "not_found" };
+  }
+
+  recordRemoval(localId: string, caseNumber: string, expected: "審核中" | "未送審") {
+    return this.transaction(() => {
+      const progress = expected === "審核中" ? "申請撤案" : "已刪除";
+      const at = this.now().toISOString();
+      const saved = this.#db.prepare(`UPDATE cases SET progress=?,lastCheckedAt=?,caseNumber=?
+        WHERE localId=? AND category='register' AND progress=? AND (caseNumber=? OR caseNumber IS NULL)`)
+        .run(progress, at, caseNumber, localId, expected, caseNumber);
+      if (!saved.changes) throw Error("case_identity_conflict");
+      this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,?)").run(localId, at, progress);
+    });
+  }
+
+  reportRegistration(launchId: string, group: number, progress: "審核中" | "未送審") {
+    const row = this.#db.prepare("SELECT caseId FROM register_launch_cases WHERE launchId=? AND groupIndex=?")
+      .get(launchId, group - 1);
+    if (!row) return { status: "needs_verification" };
+    return this.reportPreview(String(row.caseId), progress);
+  }
+
+  reportPreview(caseId: string, progress: "審核中" | "未送審") {
+    return this.transaction(() => {
+      const row = this.#db.prepare(`SELECT c.localId,c.progress FROM cases c
+        WHERE c.localId=? AND c.category='register' AND c.state IN ('ready_for_review','pending_verification')
+        AND c.caseNumber IS NULL AND (c.progress IS NULL OR c.progress IN ('未送審','審核中')) AND EXISTS
+        (SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='ready_for_review')`).get(caseId);
+      if (!row || (row.progress === "審核中" && progress === "未送審")) return { status: "needs_verification" };
+      const localId = String(row.localId);
+      if (row.progress !== progress) {
+        this.#db.prepare("UPDATE cases SET progress=? WHERE localId=?").run(progress, localId);
+        this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,?)")
+          .run(localId, this.now().toISOString(), "reported:" + progress);
+      }
+      return { status: "recorded", localId, progress };
+    });
+  }
+
+  matchingRegistrations(filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string }) {
+    const { localId, caseNumber, dates, institutionCode } = filter;
+    if (!localId && !caseNumber && !dates) return [];
+    const rows = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
+      WHERE c.category='register' AND coalesce(c.progress,'') NOT IN ('已刪除','申請撤案') AND i.source=CASE WHEN c.state='submitted' THEN 'actual' ELSE 'prefill' END
+      AND (? IS NULL OR c.localId=? OR c.localId=(SELECT canonicalId FROM registration_links WHERE localId=?))
+      AND (? IS NULL OR c.caseNumber=?) AND (? IS NULL OR i.institutionCode=?)
+      AND (? IS NULL OR (substr(i.startAt,1,10)<=? AND substr(i.endAt,1,10)>=?))`)
+      .all(localId ?? null,localId ?? null,localId ?? null,caseNumber ?? null,caseNumber ?? null,
+        institutionCode ?? null,institutionCode ?? null,dates?.from ?? null,dates?.to ?? null,dates?.from ?? null);
+    return rows.map(row => this.read(String(row.localId))!);
   }
 
   findByNumber(caseNumber: string) {

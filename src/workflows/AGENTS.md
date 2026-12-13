@@ -10,3 +10,5 @@
 - [登錄結果核對](reconcile.ts)
 - [案件儲存](../records/AGENTS.md)
 - [平台頁面操作](../browser/AGENTS.md)
+
+- [查詢選路及預覽比對](query-command.ts)
