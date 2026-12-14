@@ -13,3 +13,4 @@
 - [桌面診斷封裝](package-preflight.mjs)。建置後以 `node dist/cli/diagnostic-write.js --init <全新虛構資料目錄>` 建立測試資料，資料目錄須使用絕對路徑。執行 `node scripts/package-preflight.mjs --desktop-diagnostics <新套件目錄> <虛構資料目錄>`，再於套件內的 `payload` 安裝鎖定的執行期依賴。桌面隔離驗收使用一般工具無法寫入的安裝副本與資料目錄，並沿用 `bbgu-safe-output-probe` 的 Plugin 名稱。
 - [共用工作階段權限檢查](check-shared-access.mjs) 在 macOS 一般工具的預設權限下彙整安裝、依賴及上層目錄的 W_OK 結果。不得提權或據此自動啟用共用。
 - [隔離目錄測試](check-shared-isolation.mjs) 僅在 macOS 產生獨立虛構檔案。prepare 及 cleanup 在本人權限執行，check 僅能用一般宿主權限。詳見[平台紀錄](../openspec/changes/add-shared-browser-session/platform-4.2.md)。
+- [專案共用管理](session.mjs) 提供 npm run session:status、session:enable、session:disable。僅管理 Codex 已安裝副本，不得將有效授權寫入市集。更新及啟用共用[核對邏輯](session-policy.mjs)與[4.2 驗收摘要](session-42.json)。重新驗收後才可更新摘要，不能從未驗收的安裝自動登錄。

@@ -61,4 +61,18 @@ CLI 刪除或變更取得 requestId 後可用 `bbgu removal-result --id <request
 
 離線驗收請使用本人終端的 `node "$BBGU" acceptance status`。chromeTracked 代表仍有程序紀錄。若顯示 session_recovery_required，確認所有專用視窗已關閉後才執行 `node "$BBGU" acceptance recover`。復原可能結束經核對的殘留專用 Chrome。若身分不符或逾時，保留紀錄並停止，勿批次關閉 Chrome。
 
-新版候選包預設共用停用。確認已退出離線模式後，可用 `bbgu session-access-check` 檢查共用路徑。它只在停用設定下嘗試建立一個空檔，建立成功即移除。本人終端預期 caller=allowed，專案外一般工具應為 caller=denied，兩者均須 shared=disabled。這項指令不切換模式。詳見[驗收紀錄](../../openspec/changes/add-shared-browser-session/platform-4.2.md)。
+新版候選包預設共用停用。此項檢查只適用於共用停用時。確認已退出離線模式後，可用 `bbgu session-access-check` 檢查共用路徑。它只在停用設定下嘗試建立一個空檔，建立成功即移除。本人終端預期 caller=allowed，專案外一般工具應為 caller=denied，兩者均須 shared=disabled。這項指令不切換模式。詳見[驗收紀錄](../../openspec/changes/add-shared-browser-session/platform-4.2.md)。
+
+## 從開發專案管理已驗收的共用設定
+
+在 BBGU 專案目錄執行以下指令。管理指令不會開啟瀏覽器、登入或提交案件。
+
+| 指令 | 行為 |
+| --- | --- |
+| `npm run session:status` | 讀取已安裝副本的設定。enabled 表示共用設定，verified 表示本次可核對的建置及環境符合 4.2 紀錄。 |
+| `npm run session:enable` | 確認已退出離線驗收、沒有使用中或待復原的專用工作階段。本人核對 macOS 對話框後再檢查一次並啟用。 |
+| `npm run session:disable` | 關閉最後一個專用視窗後，將安裝副本切回單連線。再次安裝相同建置仍停用。 |
+
+啟用後開新對話，使用已驗收的本機 Ask for approval 配置。本人終端的已安裝 CLI 執行 `session-status`，沒有視窗時預期為 inactive。一般工具收到 session_access_denied 時應停止，不得為了接續操作而提權。
+
+`npm run update:codex` 先安裝停用的候選包。只有原本啟用，且前後安裝的建置、完整封裝、宿主及權限核對均通過時才恢復。更新中斷後先執行 session:status。若 verified=false，請停止使用共用並重新驗收 4.2。管理工具不會持續監控宿主的對話層權限。若手動更換權限模式，請先停用共用，另行驗收。

@@ -26,7 +26,12 @@ export async function stagePackagePayload(destination, source = root) {
   for (const [from, to] of files) {
     const target = join(destination, to);
     await mkdir(dirname(target), { recursive: true });
-    await copyFile(join(source, from), target);
+    if (from === "package.json") {
+      // Keep project-only management commands out of the accepted application build.
+      const app = JSON.parse(await readFile(join(source, from), "utf8"));
+      for (const name of ["session:enable", "session:disable", "session:status"]) delete app.scripts[name];
+      await writeFile(target, JSON.stringify(app, null, 2) + "\n");
+    } else await copyFile(join(source, from), target);
   }
   await chmod(join(destination, "dist", "cli", "index.js"), 0o755);
 }

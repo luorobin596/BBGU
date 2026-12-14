@@ -11,6 +11,9 @@
   },
   "scripts": {
     "build": "tsc --project tsconfig.json",
+    "session:enable": "node scripts/session.mjs enable",
+    "session:disable": "node scripts/session.mjs disable",
+    "session:status": "node scripts/session.mjs status",
     "update:codex": "npm run build && node scripts/update-codex.mjs",
     "pretest": "npm run build",
     "test": "playwright test",

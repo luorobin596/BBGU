@@ -3,29 +3,22 @@ import { privatePath } from "../dist/shared/runtime.js";
 import { reserveBrowser, SessionInUseError } from "../dist/browser/session.js";
 import { offlineActive } from "../dist/shared/mode.js";
 import { execFileSync } from "node:child_process";
-import { mkdir, realpath, rename, rm } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { stageVerifiedMacosRegisterMarketplace } from "./package-openai.mjs";
-
-const codex = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
-const marketplace = "bbgu-register-production";
-const pluginId = `bbgu@${marketplace}`;
+import { codex, pluginId, installation, verify, writeState, readState,
+  requireIdle, restoreAfterUpdate } from "./session-policy.mjs";
 
 async function update() {
-  const { installed } = JSON.parse(execFileSync(codex, [
-    "plugin", "list", "--marketplace", marketplace, "--json",
-  ], { encoding: "utf8" }));
-  const entry = installed.find(plugin => plugin.pluginId === pluginId);
-  if (!entry?.enabled || entry.marketplaceSource?.sourceType !== "local" || entry.source?.source !== "local") {
-    throw Error("請先透過本機市集安裝並啟用 BBGU。");
+  const loc = installation();
+  const { source, current } = loc;
+  requireIdle(loc.parent);
+  let before;
+  try { before = verify(loc); }
+  catch {
+    console.warn("安裝或權限環境不符，請重新驗收 4.2。");
+    if (readState(loc.root).enabled !== false) writeState(loc.root, false);
   }
-
-  const source = await realpath(entry.marketplaceSource.source);
-  const current = join(source, "plugins", "bbgu");
-  if (await realpath(entry.source.path) !== current || await realpath(current) !== current) {
-    throw Error("BBGU 市集的套件來源必須是 plugins/bbgu 目錄。");
-  }
-
   const staging = join(source, ".bbgu-update");
   const previous = join(staging, "previous");
   await mkdir(staging, { mode: 0o700 });
@@ -35,6 +28,11 @@ async function update() {
     execFileSync("npm", ["ci", "--prefix", next, "--omit=dev", "--ignore-scripts",
       "--prefer-offline", "--no-audit", "--no-fund", "--no-bin-links", "--logs-max=0"], { stdio: "inherit" });
 
+    requireIdle(loc.parent);
+    // Do not carry authorization into the marketplace or an interrupted replacement.
+    const state = readState(loc.root);
+    if (state.enabled === false) before = undefined;
+    else writeState(loc.root, false);
     await rename(current, previous);
     let replaced = false;
     try {
@@ -52,6 +50,14 @@ async function update() {
       throw error;
     }
 
+    try {
+      const after = installation();
+      requireIdle(after.parent);
+      const restored = restoreAfterUpdate(before, after);
+      console.log(restored ? "相同的已驗收建置，已恢復共用。" : "共用維持停用。");
+    } catch (error) {
+      console.warn("無法保留共用資格，請重新驗收 4.2。", error.message);
+    }
     console.log("BBGU 已更新。請在新的 Codex 對話載入同一個 BBGU。");
   } finally {
     if (!preserveStaging) await rm(staging, { recursive: true });

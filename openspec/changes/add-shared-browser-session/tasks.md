@@ -171,3 +171,7 @@ C 等待模擬登入時 D 回覆 session_busy，原畫面未變且沒有第二�
 ## 2026-12-14 4.2 本機配置結論
 
 專案外及專案內一般工具對已安裝版均回報 4,414 項 denied，無 allowed 或 unknown，5 個執行期項目尚未建立。兩邊 CLI 均回報 shared=disabled、caller=denied。有權限對照為 allowed。綜合前述驗收，僅本次 macOS Codex 本機配置通過 4.2。其餘平台須另行驗收。驗收模式 off，正式模式仍為 single_connection，未執行 4.3。
+
+## 2026-12-14 4.3 前置作業
+
+已加入專案端 session:status、session:enable 及 session:disable。管理指令不進入 Plugin，離線重建的建置摘要及完整封裝摘要與 4.2 已驗收安裝一致。本人經 macOS 確認後已啟用該安裝。管理狀態 enabled=true、verified=true，已安裝 CLI 回覆 inactive，離線驗收為 off。未更新市集或啟動 Chrome。4.3 仍須本人在專案外完成 S1–S7。

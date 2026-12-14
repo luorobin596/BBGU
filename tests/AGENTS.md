@@ -29,3 +29,4 @@
 - [MCP 查詢授權逾時](acceptance-timeout.spec.ts) 以記憶體傳輸與真實計時器驗證 55 秒逾時及延遲核准。Mac 上若本人正在離線驗收，可用 `HOME="$(mktemp -d /private/tmp/bbgu-home.XXXXXX)" npm test -- tests/acceptance-timeout.spec.ts tests/acceptance-boundaries.spec.ts tests/acceptance.spec.ts` 隔離測試所見的家目錄。
 - [隔離目錄對照測試](host-isolation.spec.ts) 需允許在暫存目錄建立 Unix socket。僅測可寫對照與清理範圍，不能當成宿主權限證據。
 - [正式路徑及 CLI 前置檢查](session-access.spec.ts) 僅在暫存封裝測試虛構共用授權及無權限拒絕，不操作真實安裝。
+- [共用設定管理](session-management.spec.ts) 在暫存目錄驗證確認、互斥、同版保留、停用及環境改變，不呼叫真實市集更新或啟動 Chrome。
