@@ -62,6 +62,8 @@ export async function stageVerifiedMacosRegister(destination) {
   await stagePackagePayload(destination);
   const { applicationBuild } = await import("../dist/shared/build.js");
   await writeJson(join(destination, "shared-session-build.json"), { version: 2, build: applicationBuild(destination) });
+  await writeFile(join(destination, "shared-session-activation.json"),
+    JSON.stringify({ version: 2, enabled: false }) + "\n", { flag: "wx", mode: 0o600 });
   const node = await realpath(process.execPath);
   // The portable manifest requires a bare command or a path inside the plugin.
   const shellNode = "'" + node.replaceAll("'", "'\\''") + "'";

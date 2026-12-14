@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { privatePath } from "../dist/shared/runtime.js";
 import { reserveBrowser, SessionInUseError } from "../dist/browser/session.js";
 import { offlineActive } from "../dist/shared/mode.js";
 import { execFileSync } from "node:child_process";
@@ -60,6 +62,11 @@ try {
   const lock = await reserveBrowser();
   try {
     if (offlineActive()) throw Error("請先由本人結束 BBGU 離線驗收，再更新安裝。");
+    const parent = join(homedir(), ".bbgu");
+    privatePath(parent, true);
+    const shared = join(parent, "shared");
+    await mkdir(shared, { recursive: true, mode: 0o700 });
+    privatePath(shared, true);
     await update();
   } finally { lock.close(); }
 } catch (error) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { watchEntry } from "./ownership.js";
 import { hasChromeOwner, recoverChrome } from "./chrome-process.js";
 import { applicationBuild } from "./build.js";
@@ -22,17 +23,52 @@ export function privatePath(path: string, directory: boolean) {
       !(directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1)) throw Error("host_unverified");
 }
 
-// Separate acceptance from the existing single-connection rollout. Provisioned only
-// after testing write isolation from general-purpose host tools.
-export function installedEndpoint(): Endpoint | undefined {
-  if (!formalRegisterEnabled()) return;
-  const root = fileURLToPath(new URL("../../", import.meta.url));
-  const marker = join(root, "shared-session-activation.json");
-  if (!existsSync(marker)) return;
+const disabled = z.strictObject({ version: z.literal(2), enabled: z.literal(false) });
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const marker = join(root, "shared-session-activation.json");
+const parent = join(homedir(), ".bbgu");
+const directory = join(parent, "shared");
+
+function configuration() {
+  if (!formalRegisterEnabled() || !lstatSync(marker, { throwIfNoEntry: false })) return;
   privatePath(marker, false);
-  const accepted = manifest.parse(JSON.parse(readFileSync(marker, "utf8")));
-  const directory = join(homedir(), ".bbgu", "shared");
+  const value = JSON.parse(readFileSync(marker, "utf8"));
+  if (disabled.safeParse(value).success) return "disabled";
+  return manifest.parse(value);
+}
+
+// Check the very same directory used for client proofs before reading a local
+// case, starting a manager, or sending a request. Never publish a usable key.
+function checkCaller() {
+  privatePath(parent, true);
   privatePath(directory, true);
+  const folder = watchEntry(directory, "directory");
+  const file = join(directory, ".access-" + randomUUID());
+  try {
+    writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (["EPERM", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "")) return "denied";
+    throw error;
+  }
+  const entry = watchEntry(file, "file");
+  if (!folder.check() || !entry.exists) throw Error("host_unverified");
+  entry.remove();
+  return "allowed";
+}
+
+export function sessionAccessCheck() {
+  if (configuration() !== "disabled") throw Error("host_unverified");
+  const metadata = JSON.parse(readFileSync(join(root, "shared-session-build.json"), "utf8"));
+  if (metadata.version !== 2 || metadata.build !== applicationBuild(root)) throw Error("host_unverified");
+  return { shared: "disabled", caller: checkCaller() };
+}
+
+// Only an explicit, verified manifest can opt in. A denied caller must never
+// fall back to a separate browser or bypass the gate via the local cache.
+export function installedEndpoint(): Endpoint | undefined {
+  const accepted = configuration();
+  if (!accepted || accepted === "disabled") return;
+  if (checkCaller() !== "allowed") throw Error("session_access_denied");
   if (lstatSync(join(directory, "ipc.key"), { throwIfNoEntry: false })) throw Error("legacy_key");
   if (accepted.build !== applicationBuild(root)) throw Error("host_unverified");
   return { directory, instance: accepted.instance, build: accepted.build };

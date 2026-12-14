@@ -2,7 +2,7 @@
 import { acceptanceCommand } from "./acceptance.js";
 import { offlineActive } from "../shared/mode.js";
 import { sessionStatus, sharedOperation } from "./shared.js";
-import { claim, installedEndpoint } from "../shared/runtime.js";
+import { claim, installedEndpoint, sessionAccessCheck } from "../shared/runtime.js";
 import { runRemoval } from "./removal.js";
 import { QuerySession } from "./query-session.js";
 import { createInterface } from "node:readline/promises";
@@ -17,7 +17,7 @@ import { recordLocalRegistration } from "../workflows/reconcile.js";
 import { parseRegistration, parseSubmittedIntervals } from "../workflows/register.js";
 
 
-const usage = "BBGU\nUsage: bbgu acceptance <start|status|query|check|recover|stop>\n       bbgu session\n       bbgu session-status\n       bbgu session-recover --confirmed-closed (close verified leftover BBGU Chrome)\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu removal-result --id <request-id>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
+const usage = "BBGU\nUsage: bbgu acceptance <start|status|query|check|recover|stop>\n       bbgu session\n       bbgu session-status\n       bbgu session-access-check\n       bbgu session-recover --confirmed-closed (close verified leftover BBGU Chrome)\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu removal-result --id <request-id>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
 async function readInput(path: string) {
   if (path === "-" && process.send) {
     let input = "";
@@ -119,6 +119,15 @@ async function main() {
     return;
   }
   if ((values["force-refresh"] || values.continue) && positionals[0] !== "case-query") throw Error("usage");
+  if (positionals[0] === "session-access-check") {
+    if (process.argv.length !== 3) throw Error("usage");
+    try { console.log(JSON.stringify(sessionAccessCheck())); }
+    catch {
+      console.error("共用配置或權限無法核對，請勿啟用共用。");
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (positionals.length === 1 && ["session-status", "session-recover"].includes(positionals[0])) {
     const config = installedEndpoint();
     if (!config) { console.log("single_connection"); return; }
@@ -303,6 +312,9 @@ main().catch((error: unknown) => {
   if (error instanceof Error && error.message === "usage") {
     console.error(usage);
     process.exitCode = 2;
+  } else if (error instanceof Error && error.message === "session_access_denied") {
+    console.error("session_access_denied");
+    process.exitCode = 1;
   } else if (error instanceof SessionInUseError) {
     console.error("專用 Chrome 工作階段已開啟。請完成目前操作並關閉整個 BBGU 專用 Chrome 視窗，再次執行。");
     process.exitCode = 1;

@@ -11,6 +11,7 @@ registerHooks({
     if (url === runtime) return { format: "module", shortCircuit: true, source: `
       export function privatePath() { throw Error("offline"); }
       export function installedEndpoint() { return globalThis.fixtureEndpoint; }
+      export function sessionAccessCheck() { throw Error("unavailable"); }
       export function claim() { throw Error("unavailable"); }
     ` };
     if (url === browser) return { format: "module", shortCircuit: true, source: `

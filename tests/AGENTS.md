@@ -27,3 +27,5 @@
 - [主程序復原](chrome-process.spec.ts) 透過事件與程序替身驗證退出及身分核對，不啟動瀏覽器。
 - [4.2 核准及隔離邊界](acceptance-boundaries.spec.ts) 以虛構資料驗證拒絕、取消、逾時、公開金鑰、端點與封裝摘要。
 - [MCP 查詢授權逾時](acceptance-timeout.spec.ts) 以記憶體傳輸與真實計時器驗證 55 秒逾時及延遲核准。Mac 上若本人正在離線驗收，可用 `HOME="$(mktemp -d /private/tmp/bbgu-home.XXXXXX)" npm test -- tests/acceptance-timeout.spec.ts tests/acceptance-boundaries.spec.ts tests/acceptance.spec.ts` 隔離測試所見的家目錄。
+- [隔離目錄對照測試](host-isolation.spec.ts) 需允許在暫存目錄建立 Unix socket。僅測可寫對照與清理範圍，不能當成宿主權限證據。
+- [正式路徑及 CLI 前置檢查](session-access.spec.ts) 僅在暫存封裝測試虛構共用授權及無權限拒絕，不操作真實安裝。

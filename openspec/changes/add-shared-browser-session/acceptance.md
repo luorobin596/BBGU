@@ -48,7 +48,10 @@ node "$HOME/.codex/plugins/cache/bbgu-register-production/bbgu/0.1.1/dist/cli/in
 - [x] 2026-12-14 專案外對話 B 開窗前複核通過。legacyKey、chromeOwnerWrite、managerWrite 均為 absent，四項建立及寫入測試均為 denied，四項掃描計數均為 0。
 - [x] 先前開窗後對話 B 確認 managerWrite 為 denied，舊版其餘五項符合預期。新增的 chromeOwnerWrite 另列於 4.2b。
 - [x] 專案內已核對安裝檔和依賴，並以虛構配置測試金鑰及端點異常處理。詳見[補驗紀錄](tasks.md)。
-- [ ] 專案外宿主仍須驗證公鑰、目錄及端點不可置換或移除，啟用狀態、程式和依賴不可修改，且一般工具無法冒用 CLI。正式配置另驗實際路徑。
+- [x] 專案外一般權限複核已安裝版，4,411 個現有項目的 W_OK 均為 denied。正式共用啟用檔及目錄未建立，詳見[平台紀錄](platform-4.2.md)。
+- [x] 專案外一般權限下，虛構公鑰檔、通訊端點、空目錄及啟用檔替身的置換、移除及改名共 12 項均遭拒，clientProof 也遭拒。已確認測試目錄移除。
+- [x] 新版安裝內容、停用配置、實際共用目錄、有權限對照與專案內拒絕已核對。虛構封裝中四個業務入口均拒絕無權限呼叫。
+- [x] 以專案外對話完成[更新後正式路徑及 CLI 複核](platform-4.2.md#更新後正式路徑及-cli-複核)，保留停用狀態。
 - [x] 本人拒絕核准，未啟動專用 Chrome。本人終端確認 inactive、chromeTracked=false。
 - [x] 離線自動測試已驗證取消、逾時、中斷及非指定案號均未分派查詢。
 - 目前宿主只有允許和拒絕，取消按鈕不適用。未實測中止請求。

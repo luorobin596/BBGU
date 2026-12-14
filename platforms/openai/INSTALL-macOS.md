@@ -53,10 +53,12 @@
 
 CLI 刪除或變更取得 requestId 後可用 `bbgu removal-result --id <request-id>` 核對。MCP 使用原本的回執工具。關頁不代表已送出。全部工作完成後關閉整個專用視窗。
 
-僅完成[來源隔離驗收](../../SECURITY.md#共用專用-chrome-的啟用界線)的安裝可進入[跨對話人工驗收](../../openspec/changes/add-cancel/browser-checklist.md)。目前沒有已通過的配置。
+僅完成[來源隔離驗收](../../SECURITY.md#共用專用-chrome-的啟用界線)的安裝可進入[跨對話人工驗收](../../openspec/changes/add-cancel/browser-checklist.md)。2026-12-14 僅[本次 macOS Codex 桌面本機 Ask for approval 配置](../../openspec/changes/add-shared-browser-session/platform-4.2.md)通過 4.2。通過後仍需另行啟用共用才能進行 4.3。
 
 ### 使用 BBGU 本身進行 4.2 驗收
 
 依[離線驗收清單](../../openspec/changes/add-shared-browser-session/acceptance.md)操作。驗收期間僅啟用具名的虛構查詢。本人使用安裝副本的 CLI 執行 `acceptance start` 與 `acceptance stop`，每次切換後開新對話。正式共用模式仍需另行驗收。
 
 離線驗收請使用本人終端的 `node "$BBGU" acceptance status`。chromeTracked 代表仍有程序紀錄。若顯示 session_recovery_required，確認所有專用視窗已關閉後才執行 `node "$BBGU" acceptance recover`。復原可能結束經核對的殘留專用 Chrome。若身分不符或逾時，保留紀錄並停止，勿批次關閉 Chrome。
+
+新版候選包預設共用停用。確認已退出離線模式後，可用 `bbgu session-access-check` 檢查共用路徑。它只在停用設定下嘗試建立一個空檔，建立成功即移除。本人終端預期 caller=allowed，專案外一般工具應為 caller=denied，兩者均須 shared=disabled。這項指令不切換模式。詳見[驗收紀錄](../../openspec/changes/add-shared-browser-session/platform-4.2.md)。
