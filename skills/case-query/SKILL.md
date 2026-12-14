@@ -16,8 +16,12 @@ description: 使用者要查詢報備案件進度、核對特定班次或重新�
 
 ## 接續操作
 
-第一次需要平台時提醒本人在專用 Chrome 登入。在同一對話保留視窗可繼續查詢。本人另有明確要求時，使用對應的 bbgu_register_launch、bbgu_cancel 或 bbgu_change，逐次取得核准。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。關窗或連線中斷後不能接回舊登入。
+第一次需要平台時提醒本人在專用 Chrome 登入。在同一對話保留視窗可繼續查詢。本人另有明確要求時，使用對應的 bbgu_register_launch、bbgu_cancel 或 bbgu_change，逐次取得核准。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。僅在工具明示共用模式時，保留視窗可跨對話接續。下一次操作會重新驗證登入，關窗後必須重新登入。
 
 僅核對刪除前的原案狀態時可用 forCancellation: true、category: "register" 與案件 localId、案號或日期。收到 approved_locked 時告知已核准，無法變更或刪除。本人直接要求變更或移除時使用對應業務入口，不必先另開查詢。
 
 session_busy 時等待上一操作結束。failed 時回報 stage 和 reason，勿解讀為查無案件，勿自動重送、操作通用瀏覽器或索取未遮蔽資料。
+
+收到 session_busy 時請本人先完成原操作，不要排隊重試。session_recovery_required 或 needs_verification 時先核對原回執與專用視窗，勿重送。
+
+若 bbgu_case_query 描述標示「離線驗收」，只接受本人明確要求的虛構 DEMO-001，傳 category=register、caseNumber=DEMO-001、forceRefresh=true。回覆標明離線、是否沿用視窗及虛構進度。勿使用真實資料、切換模式或推斷正式進度。收到 restart_required 請本人另開對話。

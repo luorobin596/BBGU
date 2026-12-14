@@ -60,6 +60,8 @@ export async function stageOpenAiOfflineMarketplace(destination, dataDirectory) 
 export async function stageVerifiedMacosRegister(destination) {
   if (process.platform !== "darwin") throw Error("invalid_register_host");
   await stagePackagePayload(destination);
+  const { applicationBuild } = await import("../dist/shared/build.js");
+  await writeJson(join(destination, "shared-session-build.json"), { version: 2, build: applicationBuild(destination) });
   const node = await realpath(process.execPath);
   // The portable manifest requires a bare command or a path inside the plugin.
   const shellNode = "'" + node.replaceAll("'", "'\\''") + "'";

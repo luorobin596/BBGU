@@ -37,4 +37,26 @@
 1. 用自然語言提供一筆你確實需要辦理的支援班表。核對機構、日期與時段，再依序核准啟動網頁自動化和保存本次申請。如果工具回傳 `host_unverified`，請先確認 BBGU 已透過本機市集安裝，且對話使用第 3 步的宿主設定。
 2. 確認 Codex 收到 `accepted` 與本機識別碼。此回執可查回已保存的申請指示。
 3. 切換到 BBGU 專用 Chrome，親自登入。在同一 Chrome 視窗核對預覽的機構、日期、時段，並確認表單仍可編輯。
-4. 本次驗收到人工預覽即可。核對完成後，請關閉整個 BBGU 專用 Chrome 視窗。關窗釋放工作階段後，才能開始下一次登錄。
+4. 本次驗收到人工預覽即可。單連線模式請於核對後關窗。共用模式可關閉預覽分頁並保留其他分頁，全部完成後再關窗。
+
+## 確認共用模式
+
+更新或回退前，先完成或停止舊操作並關閉所有 BBGU 專用視窗。新版無法接管舊版 Chrome。請用與外掛同一份受信任安裝的 CLI 執行 `bbgu session-status`。只讀取本機狀態，不會啟動瀏覽器或檢查網站登入。
+
+| 回覆 | 如何處理 |
+| --- | --- |
+| `single_connection` | 目前預設模式。可在同一 MCP 連線接續查詢，CLI 使用 `--continue`。更新外掛不會自行開啟共用功能。 |
+| `inactive` 或 `idle` | 共用模式沒有可沿用的受管視窗。下次需要網站時由本人登入。 |
+| `window_open` | 有可用視窗。下一次已核准操作會在新分頁確認登入。 |
+| `session_busy` | 本人仍在操作或核對。請先完成該筆，另一請求不會排隊。 |
+| `session_recovery_required` | 先確認版本與原回執。本人關閉殘留專用視窗後，在互動終端使用 `bbgu session-recover --confirmed-closed`。仍有管理程序持鎖時會拒絕復原。 |
+
+CLI 刪除或變更取得 requestId 後可用 `bbgu removal-result --id <request-id>` 核對。MCP 使用原本的回執工具。關頁不代表已送出。全部工作完成後關閉整個專用視窗。
+
+僅完成[來源隔離驗收](../../SECURITY.md#共用專用-chrome-的啟用界線)的安裝可進入[跨對話人工驗收](../../openspec/changes/add-cancel/browser-checklist.md)。目前沒有已通過的配置。
+
+### 使用 BBGU 本身進行 4.2 驗收
+
+依[離線驗收清單](../../openspec/changes/add-shared-browser-session/acceptance.md)操作。驗收期間僅啟用具名的虛構查詢。本人使用安裝副本的 CLI 執行 `acceptance start` 與 `acceptance stop`，每次切換後開新對話。正式共用模式仍需另行驗收。
+
+離線驗收請使用本人終端的 `node "$BBGU" acceptance status`。chromeTracked 代表仍有程序紀錄。若顯示 session_recovery_required，確認所有專用視窗已關閉後才執行 `node "$BBGU" acceptance recover`。復原可能結束經核對的殘留專用 Chrome。若身分不符或逾時，保留紀錄並停止，勿批次關閉 Chrome。

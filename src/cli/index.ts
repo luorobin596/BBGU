@@ -1,10 +1,14 @@
 #!/usr/bin/env node
+import { acceptanceCommand } from "./acceptance.js";
+import { offlineActive } from "../shared/mode.js";
+import { sessionStatus, sharedOperation } from "./shared.js";
+import { claim, installedEndpoint } from "../shared/runtime.js";
 import { runRemoval } from "./removal.js";
 import { QuerySession } from "./query-session.js";
 import { createInterface } from "node:readline/promises";
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { openSession, SessionInUseError } from "../browser/session.js";
+import { openSession, reserveBrowser, SessionInUseError } from "../browser/session.js";
 import { openSection, sections, type Section } from "../browser/portal.js";
 import { registrationReporter } from "./register.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../workflows/register-command.js";
@@ -13,7 +17,7 @@ import { recordLocalRegistration } from "../workflows/reconcile.js";
 import { parseRegistration, parseSubmittedIntervals } from "../workflows/register.js";
 
 
-const usage = "BBGU\nUsage: bbgu session\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
+const usage = "BBGU\nUsage: bbgu acceptance <start|status|query|check|recover|stop>\n       bbgu session\n       bbgu session-status\n       bbgu session-recover --confirmed-closed (close verified leftover BBGU Chrome)\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu removal-result --id <request-id>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
 async function readInput(path: string) {
   if (path === "-" && process.send) {
     let input = "";
@@ -68,10 +72,22 @@ function notifyQuery(result: object) {
   if (process.connected) process.send?.(result, () => {});
 }
 
+async function runShared(command: "case-query" | "cli-register" | "cancel" | "change", input: unknown) {
+  if (command === "cli-register" && installedEndpoint())
+    console.error("請在專用 Chrome 完成登入與核對。逐組關閉預覽分頁後取得本機識別碼，關頁不代表送件。");
+  const result = await sharedOperation(command, input);
+  if (!result) return false;
+  notifyQuery(result);
+  console.log(JSON.stringify(result));
+  if (["session_busy", "needs_verification", "session_recovery_required", "failed"].includes(result.status))
+    process.exitCode = 1;
+  return true;
+}
+
 async function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { help: { type: "boolean", short: "h" }, input: { type: "string" },
+    options: { "confirmed-closed": { type: "boolean" }, help: { type: "boolean", short: "h" }, input: { type: "string" },
       id: { type: "string" }, "case-number": { type: "string" }, progress: { type: "string" },
       "submitted-date": { type: "string" }, "force-refresh": { type: "boolean" }, continue: { type: "boolean" } },
   });
@@ -79,7 +95,47 @@ async function main() {
     console.log(usage);
     return;
   }
+  if (positionals[0] === "acceptance" || offlineActive()) {
+    const status = positionals[0] === "session-status" && process.argv.length === 3;
+    if (!status && (positionals[0] !== "acceptance" || process.argv.length !== 4 || !positionals[1])) {
+      console.error("離線驗收期間僅允許 bbgu acceptance 及 session-status。");
+      process.exitCode = 1;
+      return;
+    }
+    try {
+      const result = await acceptanceCommand(status ? "status" : positionals[1]);
+      console.log(JSON.stringify(result));
+    } catch (error) {
+      if (error instanceof Error && ["chrome_unverified", "chrome_recovery_required", "chrome_exit_timeout"].includes(error.message)) {
+        console.error(error.message === "chrome_recovery_required"
+          ? "請先確認專用視窗已關閉，再執行 acceptance recover。"
+          : "無法確認專用 Chrome 身分或退出狀態，已停止復原。請保留紀錄，勿強制結束其他 Chrome。");
+        process.exitCode = 1;
+        return;
+      }
+      console.error("驗收操作已停止。請確認使用已更新的 BBGU 安裝、本人終端及系統確認，並檢查驗收視窗及設定。");
+      process.exitCode = 1;
+    }
+    return;
+  }
   if ((values["force-refresh"] || values.continue) && positionals[0] !== "case-query") throw Error("usage");
+  if (positionals.length === 1 && ["session-status", "session-recover"].includes(positionals[0])) {
+    const config = installedEndpoint();
+    if (!config) { console.log("single_connection"); return; }
+    if (positionals[0] === "session-recover") {
+      if (!values["confirmed-closed"] || !process.stdin.isTTY) throw Error("usage");
+      const lock = await reserveBrowser();
+      try { claim(config, true); } finally { lock.close(); }
+      console.log("已清除失聯工作階段標記，下次操作需重新登入。");
+    } else console.log(await sessionStatus(config));
+    return;
+  }
+  if (values["confirmed-closed"]) throw Error("usage");
+  if (positionals.length === 1 && positionals[0] === "removal-result" && values.id) {
+    const store = new CaseStore();
+    try { console.log(JSON.stringify(store.removalResult(values.id))); } finally { store.close(); }
+    return;
+  }
   let section: Section | undefined;
   let registration: Parameters<typeof runRegisterCommand>[2] | undefined;
   if (positionals.length === 1 && positionals[0] === "register-report") {
@@ -122,17 +178,22 @@ async function main() {
   } else if (positionals.length === 1 && (positionals[0] === "cancel" || positionals[0] === "change") && values.input) {
     const payload = await readInput(values.input);
     const ipc = values.input === "-" && process.send;
+    if (!ipc && await runShared(positionals[0], payload)) return;
     await runRemoval(positionals[0], ipc ? payload.input : payload, result => {
       console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);
     }, ipc ? payload.requestId : undefined);
     return;
   } else if (positionals.length === 1 && positionals[0] === "register" && values.input) {
-    registration = { input: parseRegistration(await readInput(values.input)) };
+    const payload = await readInput(values.input);
+    if (await runShared("cli-register", payload)) return;
+    registration = { input: parseRegistration(payload) };
   } else if (positionals.length === 1 && positionals[0] === "case-query" && values.input) {
     const session = new QuerySession();
     const query = async (path: string) => {
       const input = await readInput(path);
-      const result = await session.query({ ...input, forceRefresh: values["force-refresh"] || input.forceRefresh });
+      const filter = { ...input, forceRefresh: values["force-refresh"] || input.forceRefresh };
+      if (await runShared("case-query", filter)) return;
+      const result = await session.query(filter);
       notifyQuery(result);
       if ("stage" in result) {
         console.error(`查詢停止於「${result.stage}」，原因為「${result.reason}」。`);
@@ -146,22 +207,26 @@ async function main() {
     };
     try {
       await query(values.input);
-      if (values.continue && session.reusable && !process.send) {
+      const shared = values.continue && !!installedEndpoint();
+      if (values.continue && (session.reusable || shared) && !process.send) {
         const lines = createInterface({ input: process.stdin, output: process.stderr });
         void session.closed?.then(() => lines.close());
         try {
           console.error("接續操作請輸入 case-query、register、cancel 或 change，空格後接 JSON 檔案路徑。輸入 exit 結束。");
           for await (const line of lines) {
-            if (!session.reusable || line.trim() === "exit") break;
+            if ((!shared && !session.reusable) || line.trim() === "exit") break;
             const match = /^(case-query|register|cancel|change)\s+(.+)$/.exec(line.trim());
             if (!match) { console.error("請輸入操作及檔案路徑。"); continue; }
             const [, command, path] = match;
             if (command === "case-query") await query(path);
             else {
-              await session.transfer(command as "register" | "cancel" | "change", await readInput(path));
+              const action = command as "register" | "cancel" | "change";
+              const payload = await readInput(path);
+              if (shared) await runShared(action === "register" ? "cli-register" : action, payload);
+              else await session.transfer(action, payload);
               break;
             }
-            if (!session.reusable) break;
+            if (!shared && !session.reusable) break;
           }
         } finally { lines.close(); }
       }

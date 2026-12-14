@@ -21,3 +21,9 @@
 - [測試設定](../playwright.config.ts)
 
 - [本機比對與接續查詢離線測試](query-session.spec.ts)
+
+[共用工作階段替身](shared-session.spec.ts) 與 [本機跨程序通訊](shared-ipc.spec.ts) 只用虛構資料，不開啟 Chrome。後者需要允許暫存目錄內的 Unix socket。
+ [驗收模式](acceptance.spec.ts) 使用替身與暫存封裝檢查離線邊界及核准。
+- [主程序復原](chrome-process.spec.ts) 透過事件與程序替身驗證退出及身分核對，不啟動瀏覽器。
+- [4.2 核准及隔離邊界](acceptance-boundaries.spec.ts) 以虛構資料驗證拒絕、取消、逾時、公開金鑰、端點與封裝摘要。
+- [MCP 查詢授權逾時](acceptance-timeout.spec.ts) 以記憶體傳輸與真實計時器驗證 55 秒逾時及延遲核准。Mac 上若本人正在離線驗收，可用 `HOME="$(mktemp -d /private/tmp/bbgu-home.XXXXXX)" npm test -- tests/acceptance-timeout.spec.ts tests/acceptance-boundaries.spec.ts tests/acceptance.spec.ts` 隔離測試所見的家目錄。

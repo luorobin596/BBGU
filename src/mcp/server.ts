@@ -1,3 +1,5 @@
+import { currentFixture, sameFixture } from "../shared/acceptance.js";
+import type { Endpoint } from "../shared/transport.js";
 import { queryConnection } from "./query-connection.js";
 import { removalTools, callRemoval } from "./tools/removal.js";
 import { reportTool, callReport } from "./tools/register-report.js";
@@ -18,14 +20,24 @@ import { CaseStore, defaultCaseFile } from "../records/store.js";
 
 type RegistrationRunner = ReturnType<typeof createRegistrationRunner>;
 
-export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions, queryEnabled = false) {
+export async function serveMcp(register?: RegistrationRunner, settings?: SettingsOptions, launch?: RegisterLaunchOptions, queryEnabled = false, fixture?: Endpoint) {
   const server = new Server({ name: "bbgu-local", version: "0.1.1" }, { capabilities: { tools: {} } });
   server.onerror = () => process.stderr.write("BBGU_MCP_PROTOCOL_ERROR\n");
   server.onclose = () => { queryConnection(server).close(); void register?.close(); };
   const registrationTools = launch ? [registerLaunchTool, registerLaunchReceiptTool]
     : [registerTool, institutionLookupTool, registerLaunchTool, registerLaunchReceiptTool];
-  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: [...registrationTools, ...removalTools, reportTool, queryTool, ...settingsTools] }));
+  const tools = fixture ? [{ ...queryTool,
+    description: "BBGU 4.2 離線驗收，僅查詢虛構案件 DEMO-001。category 使用 register，可加 forceRefresh=true。",
+  }] : [...registrationTools, ...removalTools, reportTool, queryTool, ...settingsTools];
+  server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, { requestId, signal }) => {
+    try {
+      if (!sameFixture(fixture)) return toolResult({ status: "restart_required" }, true);
+    } catch { return toolResult({ status: "offline_unverified" }, true); }
+    if (fixture) {
+      if (params.name !== queryTool.name) return toolResult({ status: "offline_only" }, true);
+      return callQuery(server, true, params.arguments, requestId, signal, fixture);
+    }
     if (removalTools.some(tool => tool.name === params.name))
       return callRemoval(server, queryEnabled, params.name, params.arguments, requestId, signal);
     if (params.name === reportTool.name) return callReport(server, queryEnabled, params.arguments, requestId, signal);
@@ -63,7 +75,9 @@ export async function serveMcp(register?: RegistrationRunner, settings?: Setting
 const isMain = import.meta.main ?? (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href);
 if (isMain) {
   try {
-    if (formalRegisterEnabled()) {
+    const fixture = currentFixture();
+    if (fixture) await serveMcp(undefined, undefined, undefined, false, fixture);
+    else if (formalRegisterEnabled()) {
       const cli = fileURLToPath(new URL("../cli/index.js", import.meta.url));
       await serveMcp(undefined, { file: defaultCaseFile() }, { createStore: () => new CaseStore() }, realpathSync(cli) === cli);
     } else {

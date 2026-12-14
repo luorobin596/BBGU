@@ -16,6 +16,8 @@
 |[local-interfaces](changes/add-local-interfaces/specs/local-interfaces/spec.md)|CLI 與 MCP stdio 業務入口|各 workflow|
 |[platform-packaging](changes/add-platform-packaging/specs/platform-packaging/spec.md)|Skills、安裝包、Setup、Doctor|interfaces|
 
+[共用專用 Chrome](changes/add-shared-browser-session/tasks.md) 追蹤跨對話、CLI 接續與逐平台驗收。
+
 ## 技術與開發順序
 以單一 Node.js／TypeScript 專案維護。先以 SQLite 和受控瀏覽器介面完成查案基礎與 Register，再接入 CLI、MCP SDK 和 Register Skill，在第一個桌面環境驗收。其餘工作流共用同一基礎。最後驗證兩種封裝在四個客戶端的私下安裝。Node 與 SDK 的確切版號由實作階段的相容性測試和 lockfile 固定。
 目錄採 src/records、src/browser、src/workflows、src/mcp、src/cli、skills、platforms、scripts、tests；dist 為建置產物。

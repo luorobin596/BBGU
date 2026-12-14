@@ -1,3 +1,4 @@
+import { offlineActive, offlineDirectory, requireProduction } from "../shared/mode.js";
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -38,6 +39,7 @@ interface CaseRow {
 }
 
 export function defaultCaseFile() {
+  requireProduction();
   const base = process.platform === "win32"
     ? process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local")
     : process.platform === "darwin" ? join(homedir(), "Library", "Application Support")
@@ -52,6 +54,7 @@ export class CaseStore {
   readonly registerLaunches: RegisterLaunchRecords;
 
   constructor(file = defaultCaseFile(), private readonly now = () => new Date()) {
+    if (offlineActive() && file !== join(offlineDirectory, "cases.sqlite")) throw Error("offline_only");
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(file);
     this.#institutions = new InstitutionRecords(this.#db);

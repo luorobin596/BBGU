@@ -18,7 +18,10 @@ export const removalServices = { openSession, createPortalNavigator, inspectQuer
   handoffRemoval, waitForRemoval, runRegisterCommand, createStore: () => new CaseStore() };
 
 export async function runRemoval(command: "cancel" | "change", value: unknown,
-  output: (reply: { status: string; launchId?: string }) => void, requestId?: string, services = removalServices) {
+  output: (reply: { status: string; launchId?: string }) => void, requestId?: string, services = removalServices, managed?: {
+    accepted: () => void; preview: (page: import("playwright").Page) => void;
+    confirm: (page: import("playwright").Page | undefined) => void;
+  }) {
   let input;
   try { input = parseRemoval(command, value); } catch { throw Error("invalid_removal"); }
   const store = services.createStore();
@@ -26,7 +29,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
   let session: Awaited<ReturnType<typeof openSession>> | undefined;
   const search = async (query: ListQuery) => {
     session ??= await services.openSession();
-    const page = session.context.pages()[0];
+    const page = (session.control ?? session.context.pages()[0]);
     page.setDefaultTimeout(15_000);
     await open(page, "case-query", step => console.error(step));
     return services.inspectQueryPage(page, query);
@@ -43,11 +46,17 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     ? "removed_registration_pending" : status });
   try {
     if (requestId) {
-      store.beginRemoval(requestId);
-      process.send?.(requestId, () => {});
+      try { store.beginRemoval(requestId); }
+      catch {
+        // A duplicate or failed claim must never change a previous receipt.
+        output({ status: "needs_verification" });
+        return;
+      }
+      if (managed) managed.accepted();
+      else process.send?.(requestId, () => {});
     }
     const target = await locateCancellationTarget(store, input, search,
-      number => services.readSupportIntervals(session!.context.pages()[0], number));
+      number => services.readSupportIntervals((session!.control ?? session!.context.pages()[0]), number));
     if (!target.candidate || !["located", "needs_confirmation"].includes(target.status)) return report(target.status);
     const { caseNumber, progress, rocSubmittedDate } = target.candidate;
     if (target.status === "needs_confirmation" && store.matchingRegistrations(input).some(row => row.progress !== "未送審"))
@@ -75,7 +84,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     if (result.total !== 1 || result.cases.length !== 1 || row.caseNumber !== caseNumber ||
         row.progress !== progress || row.rocSubmittedDate !== rocSubmittedDate) return report("pending_verification");
     const active = session!;
-    const page = active.context.pages()[0];
+    const page = active.control ?? active.context.pages()[0];
     const draft = progress === "未送審" ? (known ?? local)?.prefill : undefined;
     const intervals = known?.actual.length ? known.actual :
       draft?.length && !await page.getByRole("link", { name: "瀏覽", exact: true }).count()
@@ -90,12 +99,20 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     const find = async () => [original];
     const remove = async (plan: CancellationPlan) => {
       console.log("已核對唯一案號，涉及全案 " + intervals.length + " 個時段。請在 Chrome 核對並親自確認。");
-      await services.handoffRemoval(page, plan);
-      report("ready_for_review");
-      if (!await services.waitForRemoval(page)) return;
+      managed?.confirm(page);
+      const holdPopup = (popup: import("playwright").Page) => managed?.confirm(popup);
+      if (managed) page.on("popup", holdPopup);
+      try {
+        await services.handoffRemoval(page, plan);
+        report("ready_for_review");
+        if (!await services.waitForRemoval(page)) return;
+      } finally {
+        if (managed) page.off("popup", holdPopup);
+      }
       const outcome = await verifyRemovalResult(store, caseNumber, plan.progress, search);
       if (outcome === "approved_locked") { report(outcome); return; }
       if (outcome === "pending_verification") return;
+      managed?.confirm(undefined);
       if (known || local) store.recordRemoval(original.localId, caseNumber, plan.progress);
       removed = true;
       report(outcome);
@@ -137,7 +154,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
               if (!requestId) console.log("重新登錄本機識別碼 " + result.localId);
               publish({ status: "registration_preview", launchId });
             }
-          }, { localId: launchId, requireAll: true }, open);
+          }, { localId: launchId, requireAll: true }, open, managed && { control: page, onPreview: managed.preview });
         return ready;
       } });
     if (changed.status !== "ready_for_review") report(changed.status);
@@ -146,6 +163,6 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
   } finally {
     store.close();
     const active = session as Awaited<ReturnType<typeof openSession>> | undefined;
-    if (active) await active.closed;
+    if (active && !managed) await active.closed;
   }
 }

@@ -1,3 +1,4 @@
+import { requireProduction } from "../shared/mode.js";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,37 +7,45 @@ import { chromium, type Browser } from "playwright";
 
 export class SessionInUseError extends Error {}
 
+export async function reserveBrowser(lockPath = join(homedir(), ".bbgu", "chrome-session.sqlite")) {
+  await mkdir(dirname(lockPath), { recursive: true, mode: 0o700 });
+  const lock = new DatabaseSync(lockPath, { timeout: 0 });
+  try {
+    lock.exec("BEGIN IMMEDIATE");
+    return lock;
+  } catch (error) {
+    lock.close();
+    if (error instanceof Error && "errcode" in error && error.errcode === 5) throw new SessionInUseError();
+    throw error;
+  }
+}
+
 export async function openSession(
   lockPath = join(homedir(), ".bbgu", "chrome-session.sqlite"),
   launch = chromium.launch.bind(chromium),
+  reservation?: DatabaseSync,
+  offline = false,
+  sessionFlag?: string,
 ) {
   if (process.env.DEBUG || process.env.PWDEBUG) throw Error("debug_enabled");
-  await mkdir(dirname(lockPath), { recursive: true, mode: 0o700 });
-  const lock = new DatabaseSync(lockPath, { timeout: 0 });
+  const lock = reservation ?? await reserveBrowser(lockPath);
+  const releaseLock = () => { if (!reservation && lock.isOpen) lock.close(); };
   let browser: Browser | undefined;
   try {
-    try {
-      // This database holds only the process lock. The OS releases it on process exit.
-      lock.exec("BEGIN IMMEDIATE");
-    } catch (error) {
-      if (error instanceof Error && "errcode" in error && error.errcode === 5) {
-        throw new SessionInUseError();
-      }
-      throw error;
-    }
-
-    const chrome = await launch({ channel: "chrome", headless: false, chromiumSandbox: true });
+    if (!offline) requireProduction();
+    const chrome = await launch({ channel: "chrome", headless: false, chromiumSandbox: true,
+      ...(sessionFlag ? { args: [sessionFlag] } : {}) });
     browser = chrome;
     const closed = new Promise<void>((resolve) => {
       const release = () => {
-        if (lock.isOpen) lock.close();
+        releaseLock();
         resolve();
       };
       chrome.once("disconnected", release);
       if (!chrome.isConnected()) release();
     });
 
-    const context = await chrome.newContext({ acceptDownloads: false });
+    const context = await chrome.newContext({ acceptDownloads: false, serviceWorkers: "block" });
     let closing: Promise<void> | undefined;
     const close = () => closing ??= chrome.close();
     const closeBrowser = () => {
@@ -48,11 +57,11 @@ export async function openSession(
         if (context.pages().length === 0) closeBrowser();
       });
     });
-    await context.newPage();
-    return { context, close, closed };
+    const control = await context.newPage();
+    return { context, close, closed, control, connected: () => chrome.isConnected() && chrome.contexts().includes(context) };
   } catch (error) {
     await browser?.close().catch(() => {});
-    if (lock.isOpen) lock.close();
+    releaseLock();
     throw error;
   }
 }

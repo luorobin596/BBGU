@@ -1,3 +1,5 @@
+import { reserveBrowser, SessionInUseError } from "../dist/browser/session.js";
+import { offlineActive } from "../dist/shared/mode.js";
 import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -55,9 +57,15 @@ async function update() {
 }
 
 try {
-  await update();
+  const lock = await reserveBrowser();
+  try {
+    if (offlineActive()) throw Error("請先由本人結束 BBGU 離線驗收，再更新安裝。");
+    await update();
+  } finally { lock.close(); }
 } catch (error) {
-  if (error.code === "EEXIST" && error.path?.endsWith("/.bbgu-update")) {
+  if (error instanceof SessionInUseError) {
+    console.error("請先完成現有案件並關閉 BBGU 專用 Chrome，再更新安裝。");
+  } else if (error.code === "EEXIST" && error.path?.endsWith("/.bbgu-update")) {
     console.error("BBGU 市集已有更新在進行，或上一次更新留下待復原的 .bbgu-update 目錄。");
   } else {
     console.error(error.message);

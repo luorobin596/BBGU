@@ -1,3 +1,5 @@
+import { installedEndpoint } from "../../shared/runtime.js";
+import { sharedOperation } from "../../cli/shared.js";
 import { queryConnection } from "../query-connection.js";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -15,13 +17,19 @@ const followUp = "請在對話中詢問本人：「送出申請後請回來告�
 
 function launchResult(receipt: Record<string, unknown>) {
   const reply = toolResult(receipt);
-  if (receipt.status === "accepted") reply.content.push({ type: "text", text: followUp });
+  if (receipt.status === "accepted") {
+    let guidance = "完成本次操作後請關閉專用 Chrome 視窗。";
+    try {
+      if (installedEndpoint()) guidance = "共用模式下，完成本筆後請關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。";
+    } catch { /* A receipt remains readable if the installation changed. */ }
+    reply.content.push({ type: "text", text: guidance + followUp });
+  }
   return reply;
 }
 
 export const registerLaunchTool = {
   name: "bbgu_register_launch",
-  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，提醒本人完成本筆操作後關閉整個 BBGU 專用 Chrome 視窗，關窗後才能開始下一次登錄。" + followUp,
+  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，共用模式完成本筆後可關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。" + followUp,
   inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
 };
 export const registerLaunchReceiptTool = {
@@ -101,6 +109,13 @@ export async function callRegisterLaunch(server: Server, options: LaunchOptions 
         if (decision.action !== "accept" || signal.aborted) return toolResult({ status: "cancelled", localId });
       }
 
+      const shared = !options.dispatch && await sharedOperation("register", grant, grant.localId, signal);
+      if (shared) {
+        const committed = launches.receipt(localId);
+        if (committed.status === "accepted") return launchResult(committed);
+        return toolResult({ status: shared.status === "session_busy" ? "session_busy" :
+          shared.status === "session_recovery_required" ? "session_recovery_required" : "handoff_failed", localId }, true);
+      }
       const exited = options.dispatch ? options.dispatch(grant) : queryConnection(server).register(grant) ?? dispatchRegisterLaunch(grant);
       const until = Date.now() + (options.handoffTimeout ?? 5_000);
       do {

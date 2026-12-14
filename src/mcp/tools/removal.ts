@@ -1,3 +1,4 @@
+import { sharedOperation } from "../../cli/shared.js";
 import { queryConnection } from "../query-connection.js";
 import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -57,6 +58,13 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
       const decision = await server.elicitInput({ mode: "form", message: [action, requestId, JSON.stringify(input)].join("\n"),
         requestedSchema: { type: "object", properties: {} } }, { relatedRequestId: callId, signal, timeout: 55_000 });
       if (decision.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });
+    }
+    const shared = await sharedOperation(command, args, requestId, signal);
+    if (shared) {
+      if (shared.status === "accepted" && shared.requestId === requestId)
+        return toolResult({ status: "accepted", requestId });
+      return toolResult({ status: ["session_busy", "session_recovery_required", "not_applied"].includes(shared.status)
+        ? shared.status : "needs_verification", requestId }, true);
     }
     if (await queryConnection(server).remove(command, requestId, input))
       return toolResult({ status: "accepted", requestId });

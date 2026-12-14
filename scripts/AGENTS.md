@@ -11,3 +11,4 @@
 - 使用 `--verified-macos-register-marketplace <新市集目錄>` 產生 BBGU 本機市集及套件。在 `plugins/bbgu` 安裝鎖定的執行期依賴。封裝隨附 [macOS 安裝與驗收說明](../platforms/openai/INSTALL-macOS.md)。
 - 開發時執行 `npm run update:codex`，從原始碼建置後更新已登錄的 BBGU 本機市集，並透過 Codex CLI 刷新同一個 Plugin。可沿用現有市集目錄和版本號。ZIP 與 npm 封裝留待發佈時製作。
 - [桌面診斷封裝](package-preflight.mjs)。建置後以 `node dist/cli/diagnostic-write.js --init <全新虛構資料目錄>` 建立測試資料，資料目錄須使用絕對路徑。執行 `node scripts/package-preflight.mjs --desktop-diagnostics <新套件目錄> <虛構資料目錄>`，再於套件內的 `payload` 安裝鎖定的執行期依賴。桌面隔離驗收使用一般工具無法寫入的安裝副本與資料目錄，並沿用 `bbgu-safe-output-probe` 的 Plugin 名稱。
+- [共用工作階段權限檢查](check-shared-access.mjs) 在 macOS 一般工具的預設權限下彙整安裝、依賴及上層目錄的 W_OK 結果。不得提權或據此自動啟用共用。

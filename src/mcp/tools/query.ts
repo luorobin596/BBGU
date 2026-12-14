@@ -1,3 +1,7 @@
+import { demoInput } from "../../shared/acceptance.js";
+import type { Endpoint } from "../../shared/transport.js";
+import { submitOffline } from "../../cli/shared.js";
+import { sharedOperation } from "../../cli/shared.js";
 import { queryConnection } from "../query-connection.js";
 import { z } from "zod";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -31,7 +35,9 @@ export function queryError({ stage, reason }: Failure) {
   return result;
 }
 
-export async function callQuery(server: Server, enabled: boolean, args: unknown, callId: RequestId, signal: AbortSignal) {
+export async function callQuery(server: Server, enabled: boolean, args: unknown, callId: RequestId, signal: AbortSignal,
+  fixture?: Endpoint, dispatchOffline = submitOffline) {
+  if (fixture && !demoInput.safeParse(args).success) return toolResult({ status: "offline_only" }, true);
   const parsed = input.safeParse(args);
   if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
   try { validateQueryRequest(parsed.data); } catch (error) {
@@ -40,19 +46,33 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
   if (!enabled) return toolResult({ status: "host_unverified" }, true);
   try {
     const approval = await server.elicitInput({ mode: "form",
-      message: "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
+      message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
       requestedSchema: { type: "object", properties: {} },
     }, { relatedRequestId: callId, signal, timeout: 55_000 });
     if (approval.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });
   } catch { return queryError({ status: "failed", stage: "查詢授權", reason: "未取得核准" }); }
   try {
-    const data = reply.safeParse(await queryConnection(server).query(parsed.data));
+    if (fixture) {
+      const data = await dispatchOffline(fixture, parsed.data, signal);
+      const offline = z.strictObject({
+        status: z.literal("ok"), source: z.literal("offline"), reused: z.boolean(),
+        cases: z.array(z.strictObject({ localId: z.uuid(), progress: z.literal("審核中"), submittedDate: z.iso.date() })).length(1),
+      }).safeParse(data);
+      if (offline.success) return toolResult(offline.data);
+      const status = ["session_busy", "session_recovery_required", "offline_only", "not_applied"].includes(data.status)
+        ? data.status : "needs_verification";
+      return toolResult({ status, source: "offline" }, true);
+    }
+    const shared = await sharedOperation("case-query", parsed.data, undefined, signal);
+    if (shared && ["session_busy", "session_recovery_required", "needs_verification", "not_applied"].includes(shared.status))
+      return toolResult({ status: shared.status }, true);
+    const data = reply.safeParse(shared ?? await queryConnection(server).query(parsed.data));
     if (!data.success) return queryError({ status: "failed", stage: "接收查詢結果", reason: "回覆格式不符" });
     const result = data.data;
     if (result.status === "failed") return queryError(result);
     const response = toolResult(result);
-    if (queryConnection(server).reusable) response.content.push({ type: "text",
-      text: "保留專用 Chrome 可在本對話接續操作，全部完成後再自行關窗。" });
+    if (shared?.source === "portal" || queryConnection(server).reusable) response.content.push({ type: "text",
+      text: shared ? "共用模式下，保留專用 Chrome 可跨對話接續，全部完成後再自行關窗。" : "保留專用 Chrome 可在本連線接續操作，全部完成後再自行關窗。" });
     if (result.missingDetails) response.content.push({ type: "text",
       text: "平台有查詢結果，其中 " + result.missingDetails + " 筆缺少可核對的機構及時段明細。尚無法確認是否為指定班次。" });
     return response;
