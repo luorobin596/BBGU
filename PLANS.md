@@ -18,3 +18,7 @@
 後續的[多頁案件查詢](openspec/changes/add-case-query-pagination/tasks.md)待本人有多頁結果時啟動，可獨立於階段 5 交付。
 
 每階段結束時，核對對應的建置與測試結果，並在 OpenSpec 任務中記錄仍待本人或實機驗證的項目。
+
+## 共用工作階段 4.3 完成後
+
+- [ ] 將開發專案升級至 Node 26。先核對官方支援週期與安全公告，選定修補版本，更新 engines、依賴鎖檔與建置環境，驗證 SQLite、CLI、MCP 及封裝相容性。若一併切換已安裝的執行環境，先停用共用，重新驗收 4.2 並更新 Node 路徑與摘要，再驗證 4.3 的登入沿用與人工停點。追蹤[共用工作階段驗收](openspec/changes/add-shared-browser-session/tasks.md)。

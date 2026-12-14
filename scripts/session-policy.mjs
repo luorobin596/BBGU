@@ -21,7 +21,7 @@ const command = (program, args) => execFileSync(program, args, {
 // Release evidence is kept outside the payload and never learned from an update.
 export const accepted = Object.freeze(metadata(new URL("./session-42.json", import.meta.url)));
 
-function checkNode(path, directory, mode) {
+export function checkNode(path, directory, mode) {
   const stat = lstatSync(path);
   requireSafe(stat.uid === process.getuid() && !(stat.mode & 0o022) && realpathSync(path) === path &&
     (directory ? stat.isDirectory() : stat.isFile() && stat.nlink === 1) &&
@@ -99,8 +99,9 @@ export function verify(loc, review = accepted, fingerprint = environment) {
   requireSafe(payloadHash(root) === review.payload && payloadHash(current) === review.payload,
     "市集、安裝內容或依賴已改變");
   requireSafe(readState(current).enabled === false, "市集副本必須維持停用");
-  requireSafe(metadata(join(root, "register-activation.json")).node === realpathSync(process.execPath) &&
-    fingerprint(loc) === review.environment, "宿主、執行環境或權限已改變");
+  requireSafe(metadata(join(root, "register-activation.json")).node === realpathSync(process.execPath),
+    "執行中的 Node 路徑與安裝紀錄不符");
+  requireSafe(fingerprint(loc) === review.environment, "宿主、系統設定或權限已改變");
   const state = readState(root);
   requireSafe(state.enabled === false || state.build === build, "啟用設定與建置不符");
   return { build, enabled: state.enabled !== false };

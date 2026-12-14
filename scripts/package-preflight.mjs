@@ -29,7 +29,10 @@ export async function stagePackagePayload(destination, source = root) {
     if (from === "package.json") {
       // Keep project-only management commands out of the accepted application build.
       const app = JSON.parse(await readFile(join(source, from), "utf8"));
-      for (const name of ["session:enable", "session:disable", "session:status"]) delete app.scripts[name];
+      for (const name of ["session:enable", "session:disable", "session:status", "bbgu"]) delete app.scripts[name];
+      // Preserve the published manifest for the project-only update command.
+      if (app.scripts["update:codex"] === "node scripts/reviewed-node.mjs update")
+        app.scripts["update:codex"] = "npm run build && node scripts/update-codex.mjs";
       await writeFile(target, JSON.stringify(app, null, 2) + "\n");
     } else await copyFile(join(source, from), target);
   }

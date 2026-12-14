@@ -17,6 +17,12 @@ BBGU SHALL Antigravity CLI、Antigravity App、Codex CLI、ChatGPT Desktop 共�
 
 BBGU SHALL 以明確 Setup 補齊相依、建立 Profile；Doctor 可獨立診斷環境。
 
+> **待決策｜是否隨 BBGU 封裝 Node.js 執行環境**
+>
+> 後續封裝階段再決定 CLI 與 MCP 要沿用本機安裝的 Node.js，或共用隨 BBGU 發佈的 Node.js 執行環境。兩種方案均保留，尚未列為交付要求。
+>
+> 評估時比較首次安裝步驟、外部 Node.js 升級或移除對啟動路徑的影響、各作業系統與 CPU 架構的套件大小及維護成本。另需釐清安全更新由誰提供，以及 Node.js 版本、路徑或執行檔摘要改變時，哪些相容性與權限檢查需要重做。
+
 #### Scenario: 再次 Setup
 
 - **WHEN** 使用者重新初始化或更新套件

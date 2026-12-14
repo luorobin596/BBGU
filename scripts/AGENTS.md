@@ -14,3 +14,5 @@
 - [共用工作階段權限檢查](check-shared-access.mjs) 在 macOS 一般工具的預設權限下彙整安裝、依賴及上層目錄的 W_OK 結果。不得提權或據此自動啟用共用。
 - [隔離目錄測試](check-shared-isolation.mjs) 僅在 macOS 產生獨立虛構檔案。prepare 及 cleanup 在本人權限執行，check 僅能用一般宿主權限。詳見[平台紀錄](../openspec/changes/add-shared-browser-session/platform-4.2.md)。
 - [專案共用管理](session.mjs) 提供 npm run session:status、session:enable、session:disable。僅管理 Codex 已安裝副本，不得將有效授權寫入市集。更新及啟用共用[核對邏輯](session-policy.mjs)與[4.2 驗收摘要](session-42.json)。重新驗收後才可更新摘要，不能從未驗收的安裝自動登錄。
+- [已驗收的 Node](reviewed-node.mjs) 供 `npm run session:status`、`session:enable`、`session:disable`、`update:codex` 及 `npm run bbgu -- <CLI 參數>` 使用。從 Node 24 或 26 啟動時，先核對固定的 NVM Node 24.22.1 路徑、權限及 SHA-256，只在本次程序內調整 PATH。執行檔缺失或不符時停止，勿自動採信其他 Node。升級時需同步核對 4.2 驗收紀錄。
+- 專案內執行 `npm run bbgu -- session-status` 可讀取已安裝副本的 CLI 狀態。此入口先驗證安裝與環境，停用時預期為 `single_connection`。其他 CLI 參數會交由實際安裝的 BBGU 執行。

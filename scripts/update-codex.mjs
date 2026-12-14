@@ -15,8 +15,8 @@ async function update() {
   requireIdle(loc.parent);
   let before;
   try { before = verify(loc); }
-  catch {
-    console.warn("安裝或權限環境不符，請重新驗收 4.2。");
+  catch (error) {
+    console.warn(error.message, "請重新驗收 4.2。");
     if (readState(loc.root).enabled !== false) writeState(loc.root, false);
   }
   const staging = join(source, ".bbgu-update");

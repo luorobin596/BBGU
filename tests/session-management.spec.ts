@@ -1,5 +1,7 @@
 import { expect, test, type TestInfo } from "@playwright/test";
-import { cpSync, mkdirSync, writeFileSync, readFileSync, chmodSync, statSync, unlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { checkRuntime } from "../scripts/reviewed-node.mjs";
+import { realpathSync, symlinkSync, cpSync, mkdirSync, writeFileSync, readFileSync, chmodSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { manage } from "../scripts/session.mjs";
@@ -26,6 +28,8 @@ async function setup(info: TestInfo) {
 test("management scripts stay out of the installed payload", async ({}, info) => {
   const { loc } = await setup(info);
   const scripts = JSON.parse(readFileSync(join(loc.root, "package.json"), "utf8")).scripts;
+  expect(scripts.bbgu).toBeUndefined();
+  expect(scripts["update:codex"]).toBe("npm run build && node scripts/update-codex.mjs");
   expect(Object.keys(scripts).filter(k => k.startsWith("session:"))).toEqual([]);
   expect(readState(loc.root)).toEqual({ version: 2, enabled: false });
 });
@@ -87,4 +91,35 @@ test("changing dependencies outside the runtime build prevents restoring state",
   writeFileSync(join(loc.root, "node_modules", "unexpected.js"), "changed");
   expect(() => restoreAfterUpdate(before, loc, check)).toThrow();
   expect(readState(loc.root).enabled).toBe(false);
+});
+
+test("reviewed runtime rejects missing, altered, writable and redirected binaries", ({}, info) => {
+  const dir = info.outputPath("runtime");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const home = realpathSync(dir);
+  const node = join(home, "node");
+  const digest = createHash("sha256").update("fixture").digest("hex");
+  const check = () => checkRuntime(node, home, digest);
+  expect(check).toThrow("找不到已驗收的 Node");
+  writeFileSync(node, "fixture", { mode: 0o700 });
+  expect(check).not.toThrow();
+  chmodSync(node, 0o600);
+  expect(check).toThrow("執行權限");
+  chmodSync(node, 0o777);
+  expect(check).toThrow("權限不符");
+  chmodSync(node, 0o700);
+  writeFileSync(node, "changed");
+  expect(check).toThrow("內容已改變");
+  unlinkSync(node);
+  writeFileSync(join(home, "other"), "fixture", { mode: 0o700 });
+  symlinkSync("other", node);
+  expect(check).toThrow("權限不符");
+});
+
+test("runtime mismatch and host drift have distinct diagnostics", async ({}, info) => {
+  const { loc, review } = await setup(info);
+  expect(() => verify(loc, review, () => "changed")).toThrow("宿主、系統設定或權限");
+  for (const dir of [loc.root, loc.current])
+    writeFileSync(join(dir, "register-activation.json"), JSON.stringify({ node: "/other/node" }));
+  expect(() => verify(loc, { ...review, payload: payloadHash(loc.root) })).toThrow("Node 路徑");
 });
