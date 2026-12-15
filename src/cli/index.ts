@@ -209,7 +209,9 @@ async function main() {
         process.exitCode = 1;
       } else {
         for (const row of result.cases)
-          console.log(`${result.source === "local" ? "本機紀錄" : "平台核對"}｜${row.localId}｜申請進度 ${row.progress}｜送審日期 ${row.submittedDate ?? "空白"}`);
+          console.log(`${result.source === "local" ? "本機紀錄" : "平台核對"}｜案號 ${row.caseNumber ?? "未核實"}｜申請進度 ${row.progress}｜送審日期 ${row.submittedDate ?? "空白"}｜${row.verification}` +
+            (row.intervals.length ? row.intervals.map(i => `\n  被支援機構 ${i.institutionCode}｜${i.startAt} 至 ${i.endAt}`).join("") : "｜機構及支援起訖未核實"));
+        if ("choices" in result && result.choices) console.log("請選擇：查既有案件的平台狀態，或搜尋期間其他案件。");
         if (result.status !== "ok") console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);
         if ("missingDetails" in result && result.missingDetails) console.log("缺少可核對的明細共 " + result.missingDetails + " 筆。");
       }

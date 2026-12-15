@@ -12,19 +12,23 @@ import { toolResult } from "../tool-result.js";
 
 const progress = z.enum(["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"]);
 const field = z.string().trim().min(1).max(128);
+const interval = z.strictObject({ institutionCode: field, startAt: field, endAt: field });
 const input = z.strictObject({
   category: z.enum(["register", "change", "cancel"]), progress: z.array(progress).min(1).max(7).optional(),
   startTime: z.string().optional(), endTime: z.string().optional(),
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   institutionName: field.optional(), institutionCode: field.optional(), forceRefresh: z.boolean().optional(),
+  intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
 });
 const reply = z.union([queryFailure, z.strictObject({
   status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
   missingDetails: z.number().int().positive().optional(),
-  cases: z.array(z.strictObject({ localId: z.uuid(), progress, submittedDate: z.iso.date().nullable() })),
+  choices: z.array(z.enum(["status", "discover"])).optional(),
+  cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
+    submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "先查本機案件。查特定班次請用日期、機構與 HH:mm 的 startTime、endTime，省略 progress 自動選路。保留專用 Chrome 可沿用登入接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt 核對納管。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;

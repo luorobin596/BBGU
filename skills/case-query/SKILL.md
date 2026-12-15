@@ -10,9 +10,12 @@ description: 使用者要查詢報備案件進度、核對特定班次或重新�
 ## 查特定申請
 
 - 本人問某天某機構某班的進度時，傳同一天的 from、to、機構及 startTime、endTime（HH:mm）。只有班別名稱時，先用 bbgu_settings_find_institution 及 bbgu_settings_find_shift 核對該機構班別，無法確認就請本人提供起訖。不要猜時間。
-- 本人未指定進度時，省略 progress，讓 BBGU 先比對本機。已核准快取可直接回答。審核中先單查審核中，完整查無才單查已核准。未送審只查未送審。舊預覽進度未知時分開查未送審、審核中、已核准。平台日期精度到日，時段由本機及明細核對。
+- 本人未指定進度時省略 progress，先由 BBGU 比對本機。收到 choices 時列出相關案件，詢問要查哪一案目前的平台狀態，或搜尋期間其他案件；取得選擇前不查平台。選定既有案後傳 localId、intent: "status"；缺案號時請本人補充識別資訊。選擇期間搜尋時傳原日期與機構條件、intent: "discover"，勿帶 localId 或 caseNumber。
+- 一般已核准快取可直接回答；要求確認平台現況時使用 intent: "status"。審核中先單查審核中，完整查無才單查已核准。未送審只查未送審。舊預覽進度未知時分開查未送審、審核中、已核准。平台日期精度到日，時段由本機及明細核對。
 - 本人要求強制重查時傳 forceRefresh: true。本人指定篩選進度或要求日期清單時，傳 progress 陣列，保留指定範圍。不要以本機一案代替全站清單。
-- 回覆註明本機快取或平台來源，僅顯示案件 localId、進度及送審日。missingDetails、pending_verification、needs_confirmation 表示仍有資料待核對。不得推斷已送出、未送出或應重新登錄。
+- 回覆註明本機或平台來源，顯示案件編號、進度、送審日期及已核實的被支援機構與支援起訖。localId 只供工具關聯。未核實欄位明確標示，勿推測。
+- 同案號視為同一案。額外候選先詢問本人是否為要管理的案件；拒絕或未確認時不納管。本人確認後取得完整機構與起訖，傳 caseNumber、intent: "adopt" 及 adoptIntervals（每筆 institutionCode、startAt、endAt，格式 YYYY-MM-DDTHH:mm）核對後才納管。缺明細或核對不符時維持待確認。
+- missingDetails、pending_verification、needs_confirmation 表示仍有資料待核對。不得推斷已送出、未送出或應重新登錄。
 
 ## 接續操作
 

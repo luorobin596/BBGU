@@ -8,22 +8,37 @@ import { reconcileRegistration } from "./reconcile.js";
 export type QueryRequest = Omit<ListQuery, "progress"> & {
   progress?: string[]; localId?: string; forCancellation?: boolean; forceRefresh?: boolean;
   startTime?: string; endTime?: string;
+  intent?: "status" | "discover" | "adopt"; adoptIntervals?: Interval[];
 };
 type List = Awaited<ReturnType<typeof inspectQueryPage>>;
 type RegistrationRecord = NonNullable<ReturnType<CaseStore["read"]>>;
-type Summary = { localId: string; progress: string; submittedDate: string | null };
+type Summary = { localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
+  intervals: Interval[]; verification: "known" | "candidate" | "incomplete" };
 const active = ["未送審", "審核中", "已核准"];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export function validateQueryRequest(q: QueryRequest) {
   if (!q || (q.forceRefresh !== undefined && typeof q.forceRefresh !== "boolean") ||
       (q.forCancellation !== undefined && typeof q.forCancellation !== "boolean") ||
-      (q.localId !== undefined && (q.category !== "register" || typeof q.localId !== "string" || !q.localId.trim())) ||
+      (q.intent !== undefined && !["status", "discover", "adopt"].includes(q.intent)) ||
+      (q.intent === "discover" && (!!q.localId || !!q.caseNumber)) ||
+      (q.intent === "adopt" && (!!q.localId || !!q.startTime)) ||
+      (q.intent === "adopt" ? (!q.caseNumber || !Array.isArray(q.adoptIntervals) || !q.adoptIntervals.length ||
+        !q.adoptIntervals.every(validInterval)) : q.adoptIntervals !== undefined) ||
+      (q.forCancellation && q.intent !== undefined) ||
+      (q.localId !== undefined && (typeof q.localId !== "string" || !q.localId.trim())) ||
       (q.forCancellation && (q.category !== "register" || q.institutionName || q.practitionerId || q.practitionerName || q.startTime)) ||
       ((q.startTime !== undefined || q.endTime !== undefined) &&
         (q.category !== "register" || !q.dates || q.dates.from !== q.dates.to ||
         !clock.test(q.startTime ?? "") || !clock.test(q.endTime ?? "") || q.startTime === q.endTime))) throw Error("invalid_query");
   validateListQuery({ ...q, progress: q.progress ?? active, caseNumber: q.caseNumber ?? q.localId });
+}
+
+function validInterval(i: Interval) {
+  const validTime = (s: string) => typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) &&
+    Number.isFinite(+new Date(s + ":00Z")) && new Date(s + ":00Z").toISOString().slice(0, 16) === s;
+  return !!i && typeof i.institutionCode === "string" && /^[A-Za-z0-9]+$/.test(i.institutionCode) &&
+    validTime(i.startAt) && validTime(i.endAt) && i.startAt < i.endAt;
 }
 
 function matchesShift(q: QueryRequest, shift: Interval) {
@@ -33,9 +48,9 @@ function matchesShift(q: QueryRequest, shift: Interval) {
 }
 
 function localMatches(store: CaseStore, q: QueryRequest) {
-  if (q.category !== "register" || q.practitionerId || q.practitionerName) return [];
+  if (q.practitionerId || q.practitionerName) return [];
   const codes = q.institutionName ? store.findInstitutions(q.institutionName).map(i => i.code) : [];
-  return store.matchingRegistrations(q).filter(row => (row.actual.length ? row.actual : row.prefill).some(shift => {
+  return store.matchingCases(q.category, q).filter(row => (row.actual.length ? row.actual : row.prefill).some(shift => {
     if (!matchesShift(q, shift)) return false;
     if (!q.institutionName || codes.includes(shift.institutionCode)) return true;
     const names = store.previewNames(row.localId, shift);
@@ -44,7 +59,9 @@ function localMatches(store: CaseStore, q: QueryRequest) {
 }
 
 function summary(record: RegistrationRecord): Summary {
-  return { localId: record.localId, progress: record.progress!, submittedDate: record.submittedDate };
+  return { localId: record.localId, caseNumber: record.caseNumber, progress: record.progress ?? "待確認",
+    submittedDate: record.submittedDate, intervals: record.actual,
+    verification: record.actual.length ? "known" : "incomplete" };
 }
 
 export async function executeQuery(store: CaseStore, request: QueryRequest,
@@ -56,27 +73,38 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     const target = await locateCancellationTarget(store, request, search, details);
     const row = target.candidate;
     const known = row && store.findByNumber(row.caseNumber);
-    const cases = target.summary ? [target.summary] : target.status === "located" && row &&
-      known?.category === "register" && known.progress === row.progress ? [summary(known)] : [];
+    const record = target.summary ? store.read(target.summary.localId) : known;
+    const cases = record && (target.summary || target.status === "located" && row &&
+      record.category === "register" && record.progress === row.progress) ? [summary(record)] : [];
     return { status: target.status === "located" ? (cases.length ? "ok" : "needs_confirmation") : target.status, cases };
   }
   const matches = localMatches(store, request);
+  if (!localId && !request.caseNumber && matches.length && !request.intent && !progress)
+    return { status: "needs_confirmation", cases: matches.map(summary), choices: ["status", "discover"] };
+  if (request.intent === "status" && !request.caseNumber && !localId && matches.length !== 1)
+    return { status: "needs_confirmation", cases: matches.map(summary) };
   const specific = !!(localId || request.caseNumber || startTime ||
-    (request.dates && request.dates.from === request.dates.to && (request.institutionCode || request.institutionName) && !progress));
+    request.intent === "status") && request.intent !== "discover";
   const local = specific && matches.length === 1 ? matches[0] : undefined;
   if ((localId && !local) || (startTime && matches.length > 1)) return { status: "needs_confirmation", cases: [] };
-  if (!forceRefresh && !request.practitionerName && !request.practitionerId) {
+  if (request.intent === "status" && local && !local.caseNumber)
+    return { status: "needs_input", cases: [summary(local)] };
+  if (!forceRefresh && !request.intent && !request.practitionerName && !request.practitionerId) {
     if (local?.state === "submitted" && local.progress === "已核准" && (!progress || progress.includes(local.progress)))
       return { status: "ok", cases: [summary(local)] };
     if (request.caseNumber && !request.institutionName && !startTime && !localId) {
       const cached = cachedCaseSummary(store, request);
-      if (cached) return { status: "ok", cases: [cached] };
+      const record = cached && store.read(cached.localId);
+      if (record) return { status: "ok", cases: [summary(record)] };
     }
   }
 
-  const query = { ...fields };
+  const { intent, adoptIntervals, ...queryFields } = fields;
+  const query = { ...queryFields };
   if (local?.caseNumber) {
+    // An exact case number is the portal's single-case selector.
     query.caseNumber = local.caseNumber;
+    if (intent === "status" || localId) { delete query.dates; delete query.institutionCode; }
     // The original name may be a local alias that the portal cannot search.
     delete query.institutionName;
   } else if (local) {
@@ -88,7 +116,8 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   }
   if (!query.caseNumber && !query.dates && local) query.dates = shiftSearch(local.prefill)?.dates;
   const review = !progress && local?.progress === "審核中";
-  const requested = progress ?? (review ? ["審核中", "已核准"] :
+  const requested = progress ?? (intent === "discover" || intent === "status" || intent === "adopt" ?
+    ["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"] : review ? ["審核中", "已核准"] :
     local?.progress === "未送審" || local?.progress === "已核准" ? [local.progress] : active);
   const others = requested.filter(s => s !== "未送審");
   const groups = !progress && specific ? requested.map(s => [s]) :
@@ -110,18 +139,35 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       report("同步本機案件進度");
       const known = store.findByNumber(row.caseNumber);
       const submittedDate = row.rocSubmittedDate ? portalSubmittedDate(row.rocSubmittedDate) : null;
-      if (!unbound && known?.category === query.category && known.submittedDate === submittedDate &&
+      if (!unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
           (!startTime || (known.actual.length ? known.actual : known.prefill).some(shift => matchesShift(request, shift)))) {
         refreshCaseListProgress(store, query.category, [row]);
         const saved = store.read(known.localId)!;
         if (saved.progress === row.progress) { results.set(saved.localId, summary(saved)); continue; }
       }
       const intervals = await details(row.caseNumber);
-      if (!intervals.length) { complete = false; missingDetails++; continue; }
+      if (!intervals.length) {
+        complete = false; missingDetails++;
+        if (!unbound) results.set(row.caseNumber, { caseNumber: row.caseNumber, progress: row.progress,
+          submittedDate, intervals: [], verification: "incomplete" });
+        continue;
+      }
       if (!intervals.some(shift => matchesShift(request, shift))) continue;
       if (unbound) {
         if (intervals.length === local.prefill.length && local.prefill.every(a => intervals.some(b => sameShift(a, b))))
           candidates.push({ row, intervals });
+        continue;
+      }
+      if (intent === "adopt") {
+        const key = (i: Interval) => JSON.stringify([i.institutionCode, i.startAt, i.endAt]);
+        const expected = new Set(adoptIntervals?.map(key));
+        if (known || (row.progress !== "未送審" && !submittedDate) || expected.size !== intervals.length ||
+            new Set(intervals.map(key)).size !== intervals.length || intervals.some(i => !expected.has(key(i)))) {
+          complete = false; continue;
+        }
+      } else if (!known) {
+        results.set(row.caseNumber, { caseNumber: row.caseNumber, progress: row.progress, submittedDate,
+          intervals, verification: "candidate" });
         continue;
       }
       report("同步本機案件進度");
@@ -131,7 +177,8 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
         ? store.syncSubmitted({ ...identity, submittedDate, progress: row.progress, actual: intervals })
         : !submittedDate && row.progress === "未送審" ? store.syncDraft(identity, intervals) : undefined;
       if (!id) { complete = false; continue; }
-      results.set(id, { localId: id, progress: row.progress, submittedDate });
+      const saved = store.read(id);
+      if (saved) results.set(id, summary(saved));
     }
     if ((review || query.caseNumber && !progress) && result.total) break;
   }
@@ -151,6 +198,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     if (saved.caseNumber === row.caseNumber && saved.progress === row.progress)
       results.set(saved.localId, summary(saved));
   }
-  return { status: candidates.length > 1 ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
+  const hasExternal = [...results.values()].some(row => row.verification === "candidate");
+  return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
     cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
 }

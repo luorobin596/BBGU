@@ -14,6 +14,8 @@ const query = z.strictObject({
   dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   institutionCode: field.optional(), institutionName: field.optional(),
   practitionerId: field.optional(), practitionerName: field.optional(),
+  intent: z.enum(["status", "discover", "adopt"]).optional(),
+  adoptIntervals: z.array(z.strictObject({ institutionCode: field, startAt: field, endAt: field })).min(1).max(100).optional(),
 });
 const operation = z.discriminatedUnion("command", [
   z.strictObject({ command: z.literal("status"), input: z.strictObject({}) }),
