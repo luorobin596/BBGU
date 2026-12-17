@@ -4,6 +4,7 @@ import { cachedCaseSummary, portalSubmittedDate, refreshCaseListProgress } from 
 import { locateCancellationTarget } from "./cancellation-target.js";
 import { sameShift, shiftSearch } from "./check-shifts.js";
 import { reconcileRegistration } from "./reconcile.js";
+import { checkKnownInstitution } from "./institution-resolution.js";
 
 export type QueryRequest = Omit<ListQuery, "progress"> & {
   progress?: string[]; localId?: string; forCancellation?: boolean; forceRefresh?: boolean;
@@ -68,6 +69,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   search: (filter: ListQuery) => Promise<List>, details: (number: string) => Promise<Interval[]>,
   report: (step: string) => void = () => {}) {
   validateQueryRequest(request);
+  checkKnownInstitution(store, { code: request.institutionCode, name: request.institutionName });
   const { localId, startTime, endTime, forCancellation, forceRefresh, progress, ...fields } = request;
   if (forCancellation) {
     const target = await locateCancellationTarget(store, request, search, details);

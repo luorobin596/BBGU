@@ -1,6 +1,7 @@
 import { validateVisits, type Visit } from "../browser/register.js";
 import type { CaseStore, Interval } from "../records/store.js";
 import { checkShifts, type SearchRegistrations } from "./check-shifts.js";
+import { checkKnownInstitution } from "./institution-resolution.js";
 
 type Times = Visit["times"][number];
 type RequestedTime = Times | (Partial<Times> & { date: string; shift: string });
@@ -93,6 +94,7 @@ export async function resolveRegistration(groups: RequestedVisit[][], store: Cas
   // Validate every group and resolve saved shifts before doing a platform lookup.
   const resolved = groups.map(group => group.map(request => {
     const { code, name } = request;
+    checkKnownInstitution(store, request);
     const matches = useSavedSettings ? store.findInstitutions(name).filter(institution => !code || institution.code === code) : [];
     if (matches.length > 1) throw Error("ambiguous_clinic_codes");
     const institution = matches[0];

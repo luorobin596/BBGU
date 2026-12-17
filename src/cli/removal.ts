@@ -12,6 +12,7 @@ import { parseRemoval } from "../workflows/removal-input.js";
 import { parseRegistration, parseSubmittedIntervals, resolveRegistration } from "../workflows/register.js";
 import { runRegisterCommand } from "../workflows/register-command.js";
 import { parseLaunchInput } from "../workflows/register-launch-input.js";
+import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
 import { portalSubmittedDate, refreshCaseListProgress } from "../workflows/case-query.js";
 
 export const removalServices = { openSession, createPortalNavigator, inspectQueryPage, readSupportIntervals,
@@ -45,6 +46,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
   const report = (status: string) => publish({ status: removed && status === "pending_verification"
     ? "removed_registration_pending" : status });
   try {
+    checkKnownInstitutions(store, [...(input.changes ?? []).map(change => change.replacement), ...(input.institutions ?? [])]);
     if (requestId) {
       try { store.beginRemoval(requestId); }
       catch {
@@ -158,7 +160,11 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
         return ready;
       } });
     if (changed.status !== "ready_for_review") report(changed.status);
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "institution_conflict") {
+      output({ status: "institution_conflict" });
+      return;
+    }
     report("pending_verification");
   } finally {
     store.close();

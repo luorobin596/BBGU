@@ -18,7 +18,7 @@ const input = z.strictObject({
   startTime: z.string().optional(), endTime: z.string().optional(),
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
-  institutionName: field.optional(), institutionCode: field.optional(), forceRefresh: z.boolean().optional(),
+  institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
 });
 const reply = z.union([queryFailure, z.strictObject({
@@ -28,7 +28,7 @@ const reply = z.union([queryFailure, z.strictObject({
   cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
     submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt 核對納管。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt 核對納管。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;

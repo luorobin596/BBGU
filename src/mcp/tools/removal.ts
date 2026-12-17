@@ -8,6 +8,7 @@ import { z } from "zod";
 import { cancelInput, changeInput, parseRemoval } from "../../workflows/removal-input.js";
 import { CaseStore } from "../../records/store.js";
 import { toolResult } from "../tool-result.js";
+import { checkKnownInstitutions } from "../../workflows/institution-resolution.js";
 
 const lookup = cancelInput.omit({ progress: true });
 const receipt = z.strictObject({ requestId: z.uuid() });
@@ -15,7 +16,7 @@ const schema = (input: z.ZodObject) => z.toJSONSchema(input, { target: "draft-07
 export const removalTools = [
   { name: "bbgu_removal_lookup", description: "僅查本機待處理案件的識別碼及進度，不開啟網頁。", inputSchema: schema(lookup) },
   { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。", inputSchema: schema(cancelInput) },
-  { name: "bbgu_change", description: "核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
+  { name: "bbgu_change", description: "新機構名稱先公開查找並請本人確認全名、縣市、行政區與代碼。核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
   { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。", inputSchema: schema(receipt) },
 ];
 
@@ -49,6 +50,15 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
   const command = name === "bbgu_change" ? "change" : "cancel";
   let input;
   try { input = parseRemoval(command, args); } catch { return toolResult({ status: "invalid_input" }, true); }
+  if (command === "change") {
+    let store: CaseStore | undefined;
+    try {
+      store = new CaseStore();
+      checkKnownInstitutions(store, [...(input.changes ?? []).map(change => change.replacement), ...(input.institutions ?? [])]);
+    } catch (error) {
+      return toolResult({ status: error instanceof Error && error.message === "institution_conflict" ? "institution_conflict" : "failed" }, true);
+    } finally { store?.close(); }
+  }
   const requestId = randomUUID();
   try {
     const actions = ["查詢並同步案件進度，未送審準備刪除，審核中準備申請撤案，所有支援時段均受影響。最後確認由你在 Chrome 操作。"];

@@ -3,6 +3,7 @@ import { openSession, SessionInUseError } from "../browser/session.js";
 import { formalRegisterEnabled } from "../mcp/register-activation.js";
 import { CaseStore } from "../records/store.js";
 import { runRegisterCommand } from "../workflows/register-command.js";
+import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
 import { launchGrantInput, maxLaunchInputBytes, parseLaunchInput } from "../workflows/register-launch-input.js";
 
 export async function runRegisterLaunch(value: unknown, createStore = () => new CaseStore(),
@@ -12,6 +13,7 @@ export async function runRegisterLaunch(value: unknown, createStore = () => new 
   if (command.localId !== undefined || command.snapshot !== grant.input) throw Error("invalid_launch_snapshot");
   const store = createStore();
   try {
+    checkKnownInstitutions(store, command.groups.flat());
     if (!store.registerLaunches.accept(grant)) return;
     let session: Awaited<ReturnType<typeof openSession>>;
     try {

@@ -49,6 +49,7 @@ const diagnostics = new Map(Object.entries({
   portal_date_limit: "支援日期須自 2023-08-02 起，起日須早於或等於迄日，區間最多兩年。",
   debug_enabled: "已啟用 DEBUG 或 PWDEBUG，請關閉這些除錯設定後再執行。",
   invalid_visits: "登錄檔內的機構或支援時段格式錯誤。",
+  institution_conflict: "機構名稱、地區或類別與本機已確認的代碼資料不符。請核對機構後再執行。",
   invalid_interval: "請提供有效且結束晚於開始的完整起訖。",
   unsupported_register_mode: "本版只支援「持續」。請提供已確認的逐筆連續起訖。",
   unsupported_attachment: "本版登錄的附件欄位留白。請移除附件要求。",

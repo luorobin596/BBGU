@@ -12,6 +12,7 @@ import { CaseStore } from "../../records/store.js";
 import type { RegisterLaunchGrant } from "../../records/register-launches.js";
 import { launchInput, launchReceiptInput, parseLaunchInput } from "../../workflows/register-launch-input.js";
 import { toolResult } from "../tool-result.js";
+import { checkKnownInstitutions } from "../../workflows/institution-resolution.js";
 
 const followUp = "請在對話中詢問本人：「送出申請後請回來告訴我。你有成功送出申請了嗎？」本人明確回答後用 bbgu_register_report 逐組保存進度。";
 
@@ -29,7 +30,7 @@ function launchResult(receipt: Record<string, unknown>) {
 
 export const registerLaunchTool = {
   name: "bbgu_register_launch",
-  description: "逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，共用模式完成本筆後可關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。" + followUp,
+  description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與代碼。逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，共用模式完成本筆後可關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。" + followUp,
   inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
 };
 export const registerLaunchReceiptTool = {
@@ -93,6 +94,11 @@ export async function callRegisterLaunch(server: Server, options: LaunchOptions 
     const receipt = launches.receipt(localId, request?.snapshot);
     if (!request || receipt.status === "accepted" || receipt.status === "request_mismatch") return launchResult(receipt);
     if (receipt.status !== "not_found") return toolResult({ status: "request_closed", localId });
+    try { checkKnownInstitutions(store, request.groups.flat()); }
+    catch (error) {
+      if (error instanceof Error && error.message === "institution_conflict") return toolResult({ status: "institution_conflict" }, true);
+      throw error;
+    }
 
     const grant = launches.begin(localId, request.snapshot, Date.now() + 5 * 60_000);
     if (!grant) return toolResult({ status: "request_closed", localId });

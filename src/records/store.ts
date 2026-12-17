@@ -73,6 +73,7 @@ export class CaseStore {
 
   saveInstitution(institution: Institution) { this.#institutions.saveInstitution(institution); }
   findInstitutions(name?: string) { return this.#institutions.findInstitutions(name); }
+  findInstitutionByCode(code: string) { return this.#institutions.findByCode(code); }
 
   saveInstitutionShift(code: string, shift: InstitutionShift) { this.#institutions.saveShift(code, shift); }
   findInstitutionShifts(code: string, name?: string) { return this.#institutions.findShifts(code, name); }
