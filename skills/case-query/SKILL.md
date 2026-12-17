@@ -44,7 +44,7 @@ description: >-
 2. 在同一則回覆列出平台案號、進度、送審日期、每家機構全名、代碼與完整起訖。缺明細時說明「平台未提供明細，機構與時段將依你確認的資料保存」。詢問「是否將此案件納入 BBGU 管理？」結束回合等待明確同意。拒絕即停止。
 3. 同意後呼叫 bbgu_case_query，傳 category=register、intent=adopt、caseNumber、原 candidateId、adoptIntervals（每筆 institutionCode、startAt、endAt，YYYY-MM-DDTHH:mm）與逐筆對應的 institutionNames。沿用原查詢，勿另查進度。候選限同一連線十分鐘內使用，新查詢會取代舊結果。缺識別碼或已過期時，先詢問是否重新查證。
 4. 若回傳 matches，以序號與建立時間列出無案號紀錄，即使只有一筆也要詢問是否同案。本人明確選定才以相同資料加 bindLocalId 再送出。無法區分就停止。本人核准表單後，只有 adopted 才回報成功。already_managed 表示已有同案，not_applied 表示未保存。
-5. detailSource=user 標示「本人核實」，platform 標示「平台核實」。有 portalIntervals 時並列平台與本機差異，請本人核對，勿覆寫。incompleteList 或缺少唯一案號時停止納管。候選及本機識別碼只用於工具。
+5. 平台列表只提供案號、進度、送審日期時，外部案依本人確認的機構與時段納管，無須等待平台明細。detailSource=user 標示「本人核實」，platform 標示「平台核實」。有 portalIntervals 時並列平台與本機差異，請本人核對，勿覆寫。incompleteList 或缺少唯一案號時停止納管。候選及本機識別碼只用於工具。
 
 ## 5. Decision Rules
 
@@ -78,7 +78,9 @@ description: >-
 
 ## 8. Output and Handoff
 
-註明本機或平台來源，顯示案件編號、進度、送審日期及已核實的被支援機構與支援起訖。未核實欄位明確標示。
+分開標示查詢來源與機構時段來源。detailSource=local 顯示「本機登錄紀錄」，即使平台查詢成功也要保留此標示。若同時為 incomplete，照列預填機構代碼、名稱及起訖，註明「本機預填，實際送審時段待核實」。institutionNames 按 intervals 順序對應，缺名稱只列代碼。
+
+顯示案件編號、進度、送審日期及已核實的被支援機構與支援起訖。未核實欄位明確標示。
 
 ### Local Search Results
 
@@ -95,7 +97,7 @@ description: >-
 > - 進度：未送審
 > - 案件編號：尚無
 > - 送審日期：尚無
-> - 機構與支援起訖：目前未核實
+> - 本機預填：依本機紀錄列出機構及起訖，實際送審時段待核實
 >
 > 你想進行哪個操作？
 >

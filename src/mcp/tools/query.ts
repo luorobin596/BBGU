@@ -29,10 +29,10 @@ const reply = z.union([queryFailure, z.strictObject({
   incompleteList: z.boolean().optional(), missingDetails: z.number().int().positive().optional(),
   choices: z.array(z.enum(["status", "discover"])).optional(),
   cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
-    detailSource: z.enum(["user","platform"]).optional(), institutionNames: z.array(field).optional(),
+    detailSource: z.enum(["local","user","platform"]).optional(), institutionNames: z.array(field.nullable()).optional(),
     portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;

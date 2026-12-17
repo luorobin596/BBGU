@@ -36,10 +36,24 @@ test("date matches wait for a choice and status requires a case number", async (
     const unexpectedSearch = async () => { throw Error("unexpected platform query"); };
     const local = await executeQuery(store, input, unexpectedSearch, async () => []);
     expect(local).toMatchObject({ status: "needs_confirmation", choices: ["status", "discover"],
-      cases: [{ localId, caseNumber: null, verification: "incomplete" }] });
+      cases: [{ localId, caseNumber: null, verification: "incomplete", detailSource: "local",
+        institutionNames: ["測試機構"], intervals: [shift] }] });
     const selected = await executeQuery(store, { category: "register", localId, intent: "status" },
       unexpectedSearch, async () => []);
     expect(selected.status).toBe("needs_input");
+  } finally { store.close(); }
+});
+
+test("portal summary retains local draft fields without promoting them to actual intervals", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("draft.sqlite"), now);
+  try {
+    const localId = preview(store);
+    store.bindPreviewDraft(localId, "NO1");
+    const result = await executeQuery(store, { category: "register", caseNumber: "NO1", intent: "status" },
+      async () => listing("未送審"), async () => []);
+    expect(result.cases).toEqual([{ localId, caseNumber: "NO1", progress: "未送審", submittedDate: null,
+      detailSource: "local", verification: "incomplete", institutionNames: ["測試機構"], intervals: [shift] }]);
+    expect(store.read(localId)?.actual).toEqual([]);
   } finally { store.close(); }
 });
 

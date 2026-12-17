@@ -14,7 +14,7 @@ export type QueryRequest = Omit<ListQuery, "progress"> & {
 type List = Awaited<ReturnType<typeof inspectQueryPage>>;
 type RegistrationRecord = NonNullable<ReturnType<CaseStore["read"]>>;
 type Summary = { localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
-  intervals: Interval[]; detailSource?: "user" | "platform"; institutionNames?: string[]; portalIntervals?: Interval[]; verification: "known" | "candidate" | "incomplete" };
+  intervals: Interval[]; detailSource?: "user" | "platform" | "local"; institutionNames?: (string | null)[]; portalIntervals?: Interval[]; verification: "known" | "candidate" | "incomplete" };
 const active = ["未送審", "審核中", "已核准"];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -59,10 +59,18 @@ function localMatches(store: CaseStore, q: QueryRequest) {
   }));
 }
 
-function summary(record: RegistrationRecord): Summary {
+function caseSummary(store: CaseStore, record: RegistrationRecord): Summary {
+  const intervals = record.actual.length ? record.actual : record.prefill;
+  const local = !record.detailSource && record.category === "register" && record.prefill.length > 0;
+  const names = record.institutionNames ?? (local ? intervals.map(shift => {
+    const matches = [...new Set(store.previewNames(record.localId, shift))];
+    if (matches.length > 1) return null;
+    return matches[0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
+  }) : undefined);
   return { localId: record.localId, caseNumber: record.caseNumber, progress: record.progress ?? "待確認",
-    submittedDate: record.submittedDate, intervals: record.actual.length ? record.actual : record.detailSource ? record.prefill : [],
-    ...(record.detailSource ? { detailSource: record.detailSource, institutionNames: record.institutionNames } : {}),
+    submittedDate: record.submittedDate, intervals,
+    ...(local ? { detailSource: "local" as const } : record.detailSource ? { detailSource: record.detailSource } : {}),
+    ...(names?.some(Boolean) ? { institutionNames: names } : {}),
     verification: record.actual.length || record.detailSource ? "known" : "incomplete" };
 }
 
@@ -70,6 +78,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   search: (filter: ListQuery) => Promise<List>, details: (number: string) => Promise<Interval[]>,
   report: (step: string) => void = () => {}) {
   validateQueryRequest(request);
+  const summary = (record: RegistrationRecord) => caseSummary(store, record);
   checkKnownInstitution(store, { code: request.institutionCode, name: request.institutionName });
   const { localId, startTime, endTime, forCancellation, forceRefresh, progress, ...fields } = request;
   if (forCancellation) {
@@ -179,6 +188,10 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       }
       if (!intervals.length) {
         complete = false; missingDetails++;
+        if (known?.category === query.category && !unbound && known.prefill.length) {
+          results.set(known.localId, { ...summary(known), progress: row.progress, submittedDate });
+          continue;
+        }
         if (!unbound) results.set(row.caseNumber, { caseNumber: row.caseNumber, progress: row.progress,
           submittedDate, intervals: [], verification: "incomplete" });
         continue;
