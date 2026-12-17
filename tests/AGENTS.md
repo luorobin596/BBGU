@@ -12,7 +12,7 @@
 - [登錄分組與流程](register.spec.ts)
 - [編譯後登錄 CLI 的人工交接](register-cli.spec.ts)與[本機 MCP 登錄](mcp-register.spec.ts)
 - [撤案、註銷與變更規則](cancel-change.spec.ts)
-- [封裝前檢查](package-preflight.spec.ts)
+- [封裝前檢查](package-preflight.spec.ts)涵蓋 Skill 檔頭、章節、參考連結與封裝內容
 - [送審結果核對與恢復](reconcile.spec.ts)
 - [案件查詢頁面與定位](query-browser.spec.ts)
 - [查詢、同步與案件狀態](query.spec.ts)

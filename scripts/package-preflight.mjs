@@ -19,7 +19,10 @@ export async function stagePackagePayload(destination, source = root) {
   const files = [
     ["platforms/openai/plugin.json", "plugin.json"],
     ["platforms/openai/mcp.json", "mcp.json"],
-    ...["package.json", "package-lock.json", "skills/institution-resolution.md", ...skills.map(skill => join("skills", skill, "SKILL.md")),
+    ...["package.json", "package-lock.json",
+      ...skills.map(skill => join("skills", skill, "SKILL.md")),
+      "skills/references/institution-resolution.md",
+      "skills/register/references/institution-settings.md",
       ...outputs.map(file => join("dist", file))].map(file => [file, file]),
   ];
   await mkdir(destination);

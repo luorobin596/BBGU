@@ -10,17 +10,41 @@ import { CaseStore } from "../src/records/store";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
 
-test("package payload uses the same skills and launches relative to the package from another directory", async ({}, info) => {
+test("packaged skills expose four workflows with working shared and local references", async ({}, info) => {
+  const payload = info.outputPath("payload");
+  await mkdir(info.outputDir, { recursive: true });
+  await stagePackagePayload(payload);
+  const names = ["cancel", "case-query", "change", "register"];
+  const entries = await readdir(join(payload, "skills"), { recursive: true });
+  expect(entries.filter(path => path.endsWith("SKILL.md")).sort())
+    .toEqual(names.map(name => join(name, "SKILL.md")));
+  const sections = ["Objective", "Inputs", "Constraints", "Workflow", "Decision Rules", "Resources", "Verification", "Output and Handoff"];
+  for (const name of names) {
+    const folder = join("skills", name);
+    const skill = join(folder, "SKILL.md");
+    const body = await readFile(join(payload, skill), "utf8");
+    expect(body).toBe(await readFile(join(repository, skill), "utf8"));
+    const header = body.match(/^---\nname: (.+)\ndescription: >-\n((?:  .+\n)+)---\n/);
+    expect(header?.[1]).toBe(name);
+    expect(header?.[2].trim()).toMatch(/^使用者希望[\s\S]+時使用。$/);
+    expect(body).toMatch(/^# [A-Za-z]/m);
+    expect(body).not.toMatch(/^#+ .*\p{Script=Han}/mu);
+    expect(body.match(/^## .+$/gm)).toEqual(sections.map((title, i) => `## ${i + 1}. ${title}`));
+    const links = [...body.matchAll(/\]\(([^)]+\.md)\)/g)].map(match => join(folder, match[1]));
+    const expected = [join("skills", "references", "institution-resolution.md")];
+    if (name === "register") expected.push(join(folder, "references", "institution-settings.md"));
+    expect(links.sort()).toEqual(expected.sort());
+    for (const path of links) {
+      expect(await readFile(join(payload, path), "utf8")).toBe(await readFile(join(repository, path), "utf8"));
+    }
+  }
+});
+
+test("package payload launches relative to the package from another directory", async ({}, info) => {
   const payload = info.outputPath("payload");
   await mkdir(info.outputDir, { recursive: true });
   await stagePackagePayload(payload);
   await symlink(join(repository, "node_modules"), join(payload, "node_modules"), "junction");
-  const files = await readdir(join(payload, "skills"));
-  expect(files.sort()).toEqual(["cancel", "case-query", "change", "register"]);
-  for (const name of files) {
-    const skill = join("skills", name, "SKILL.md");
-    expect(await readFile(join(payload, skill), "utf8")).toBe(await readFile(join(repository, skill), "utf8"));
-  }
   const cli = spawnSync(process.execPath, [join(payload, "dist", "cli", "index.js"), "--help"], {
     cwd: info.outputDir, encoding: "utf8", timeout: 5000,
   });
@@ -53,7 +77,8 @@ test("payload excludes recordings, databases, secrets and stray build output", a
   for (const path of ["src", "skills", "platforms", "package.json", "package-lock.json"]) {
     await cp(join(repository, path), join(source, path), { recursive: true });
   }
-  const omitted = [".env", "dist/recording.har", "dist/temporary.db", "dist/private.js", "skills/register/capture.png"];
+  const omitted = [".env", "dist/recording.har", "dist/temporary.db", "dist/private.js", "skills/register/capture.png",
+    "skills/references/private.md", "skills/register/references/draft.md"];
   for (const name of omitted) await writeFile(join(source, name), "BBGU_SYNTHETIC_UNPACKAGED_MARKER");
   await stagePackagePayload(target, source);
   const entries = await readdir(target, { recursive: true });

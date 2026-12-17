@@ -49,7 +49,9 @@ test("fixed CLI worker sends only the approved case summary over IPC", async ({}
     const reply = once(child, "message");
     child.stdin!.end(JSON.stringify({ category: "register", progress: ["已核准"], caseNumber: "PRIVATE" }));
     expect((await reply)[0]).toEqual({ status: "ok", source: "local",
-      cases: [{ localId, progress: "已核准", submittedDate: "2026-12-09" }] });
+      cases: [{ localId, caseNumber: "PRIVATE", progress: "已核准", submittedDate: "2026-12-09",
+        verification: "known", intervals: [{ institutionCode: "PRIVATE",
+          startAt: "2026-12-11T08:00", endAt: "2026-12-11T10:00" }] }] });
   } finally { child.kill(); }
 });
 

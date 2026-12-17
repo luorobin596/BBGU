@@ -99,7 +99,9 @@ BBGU/
 │   ├── browser/               # Chrome 工作階段、頁面定位與驗證
 │   └── records/               # SQLite、交易、案件及設定資料
 ├── skills/
-│   ├── register/              # 登錄
+│   ├── references/            # 四個 Skill 共用的機構查找與確認
+│   ├── register/              # 登錄與班表分組
+│   │   └── references/        # 機構與班別設定
 │   ├── case-query/            # 案件查詢
 │   ├── change/                # 變更
 │   └── cancel/                # 撤案與註銷
@@ -108,8 +110,7 @@ BBGU/
 │   └── openai/                # OpenAI 封裝設定
 ├── scripts/                   # Setup、Doctor 與打包（預留）
 ├── tests/                     # 程式行為測試
-├── evals/                     # Agent 任務情境與評估
-└── references/                # 開發參考資料（預留）
+└── evals/                     # Agent 任務情境與評估
 ```
 
 ## 人工交接與資料位置

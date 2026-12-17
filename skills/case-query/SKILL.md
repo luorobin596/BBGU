@@ -1,37 +1,90 @@
 ---
 name: case-query
-description: 使用者要查詢報備案件進度、核對特定班次或重新向平台查證時使用。
+description: >-
+  使用者希望查詢報備支援案件進度、核對既有班次，
+  或重新向政府平台查證案件時使用。
 ---
 
-# 查詢案件進度
+# Check Case Status
 
-使用者提供機構名稱、簡稱或地址時，先依下列規則查找並請本人確認。確認後以機構代碼查詢，保留原日期與查詢意圖。
+## 1. Objective
 
-優先使用公開網路搜尋，核對主管機關名錄中的完整名稱、縣市、行政區及支援平台機構代碼。僅搜尋公開機構名稱與地區線索。
-即使只找到一筆，也必須先在對話中顯示以下欄位並詢問本人。以實際查到的資料填寫，附來源連結。
+辨識本人要查的案件或期間，分清本機紀錄與平台查證結果，列出已核實及待核對的欄位。
 
-> 完整機構名稱：…
-> 縣市：…
-> 行政區：…
-> 機構代碼：…
-> 資料來源：…
-> 請確認上述完整名稱、縣市、行政區及機構代碼是否正確？
+## 2. Inputs
 
-送出這則詢問後結束本回合，等待本人明確回覆。確認前不得呼叫案件查詢、設定提案、登錄、變更或撤案工具。原始名稱、搜尋結果或本機唯一匹配均不代表本人已確認。
-同名時逐筆列出候選請本人選擇。缺欄位或代碼無法核實時標示待確認並詢問缺項，勿猜測。本人修正後重新列出四欄確認。本人已在本次對話確認相同資料時可沿用。詳見[共用指引](../institution-resolution.md)。
+- 指定 category（原登錄申請用 register），提供案件 localId、本人提供的 caseNumber 或 dates（from、to 皆為 YYYY-MM-DD）。
+- 可加 institutionCode 或 institutionName。只有機構條件時先補案號或日期。
+- localId 是本機案件識別碼，不能使用登錄啟動識別碼。
 
-呼叫 `bbgu_case_query`，指定 category（原登錄申請用 register），提供案件 localId、本人提供的 caseNumber 或 dates（from、to 皆為 YYYY-MM-DD）。可加 institutionCode 或 institutionName。只有機構條件時先補案號或日期。localId 是本機案件識別碼，不能使用登錄啟動識別碼。
+## 3. Constraints
 
-## 查特定申請
+- 正式站只用具名 BBGU MCP 工具。登入與核准由本人完成，勿操作通用瀏覽器或索取未遮蔽資料。
+- 本機比對回傳 choices 時，取得本人選擇前不查平台。勿以本機一案代替全站清單。
+- 不從缺漏欄位推斷是否送件或應重新登錄。未經本人確認不得納管候選。
 
-### 本機查詢結果的呈現
+## 4. Workflow
 
-以日期或機構線索查詢時，先呼叫 `bbgu_case_query` 比對本機。若回覆 `source: "local"`、`status: "needs_confirmation"` 且含 `choices`，依下列順序回覆本人：
+1. 收到機構名稱、簡稱或地址時，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
+2. 查某日某機構某班時，傳同一天的 from、to、機構及 startTime、endTime（HH:mm）。只有班別名稱時以 `bbgu_settings_find_institution` 及 `bbgu_settings_find_shift` 核對，無法確認就請本人提供起訖。
+3. 先檢查工具描述，離線驗收時只依第 5 節處理虛構案件。正式查詢呼叫 `bbgu_case_query`，未指定進度時省略 progress，先比對本機。
+4. 本機回傳選項時依第 8 節呈現。本人選擇後依下表接續，首次需要平台時提醒本人在專用 Chrome 登入。
+
+| 本人選擇 | 行動 |
+|---|---|
+| 只查看本機紀錄 | 結束本次查詢 |
+| 確認指定案件現況 | 傳該筆 localId、intent: "status"。缺案號且收到 needs_input 時，請本人補充識別資訊 |
+| 依日期搜尋 | 傳原日期與機構條件、intent: "discover"，勿帶 localId 或 caseNumber |
+
+指定案件現況缺案號時，停下等本人補充，不得省略 intent 繞過核對。
+
+### Add Confirmed Platform Cases to Local Records
+
+1. 同案號視為同一案。期間搜尋回傳有案號的 candidate 或 incomplete 時，即使機構或時段未核實，仍逐筆列出已知欄位與缺漏，詢問「這筆是否為你要查找並由 BBGU 管理的案件？」多筆時請本人選定。拒絕時結束候選處理。
+2. 本人確認後補齊機構與完整起訖。若本機有缺案號的相關紀錄，先核對是否同案，無法唯一核實時維持待確認，避免重複新增。
+3. 傳 caseNumber、intent: "adopt" 及 adoptIntervals（每筆 institutionCode、startAt、endAt，格式 YYYY-MM-DDTHH:mm）。核對平台明細後才納管，缺明細或不符時維持待確認。
+
+## 5. Decision Rules
+
+| 條件 | 行動 |
+|---|---|
+| 已核准快取 | 一般查詢可直接回答，要求平台現況時傳 intent: "status" |
+| 一般單案查詢，審核中 | 先單查審核中，完整查無才單查已核准 |
+| 一般單案查詢，未送審 | 只查未送審 |
+| 舊預覽進度未知 | 分開查未送審、審核中、已核准 |
+| 強制重查 | 傳 forceRefresh: true |
+| 指定篩選進度或日期清單 | 傳 progress 陣列，保留指定範圍。平台日期精度到日，時段由本機及明細核對 |
+| 僅核對刪除前狀態 | 傳 forCancellation: true、category: "register" 與案件 localId、案號或日期 |
+| approved_locked | 告知已核准，無法變更或刪除 |
+| missingDetails、pending_verification、needs_confirmation | 標示待核對，依缺項或選項處理 |
+| session_busy | 請本人先完成原操作，不排隊重試 |
+| session_recovery_required、needs_verification | 核對原回執與專用視窗，勿重送 |
+| failed | 回報 stage 和 reason，勿解讀為查無案件或自動重送 |
+
+若 bbgu_case_query 描述標示「離線驗收」，只接受本人明確要求的虛構 DEMO-001，傳 category=register、caseNumber=DEMO-001、forceRefresh=true。回覆標明離線、是否沿用視窗及虛構進度。勿使用真實資料、切換模式或推斷正式進度。收到 restart_required 請本人另開對話。
+
+## 6. Resources
+
+收到機構名稱、簡稱、地址或 institution_conflict 時，先讀取並遵循[支援機構查找與確認](../references/institution-resolution.md)。
+
+## 7. Verification
+
+- [ ] 已核對查詢範圍、班別與必要的機構確認。
+- [ ] 需要選擇時已等待本人回覆，未擅自查平台或納管候選。
+- [ ] 逐案標示來源、核實程度及缺項，未顯示 localId。
+- [ ] 查證中斷或失敗時已說明狀態，未推測進度。
+
+## 8. Output and Handoff
+
+註明本機或平台來源，顯示案件編號、進度、送審日期及已核實的被支援機構與支援起訖。未核實欄位明確標示。
+
+### Local Search Results
+
+若回覆 `source: "local"`、`status: "needs_confirmation"` 且含 `choices`，依下列順序回覆本人：
 
 1. 說明查詢日期與本機找到的案件數，以 `cases` 的筆數為準。逐筆列出進度、案件編號、送審日期、被支援機構及支援起訖。
 2. `caseNumber` 或 `submittedDate` 為空時寫「尚無」。`intervals` 有資料時列出機構代碼與起訖，沒有時寫「機構與支援起訖未核實」。若 `verification` 為 `incomplete`，明確指出尚待核對的欄位。進度依 `progress` 原值呈現。
 3. 接著提供三個選項，請本人選擇。第一項只查看本機紀錄，第二項確認指定案件目前的平台狀態，第三項依日期範圍到政府平台搜尋案件。多筆案件依畫面回覆順序編號，選第二項時請本人指定案件編號序列。取得選擇前不查平台。
-4. 選第一項時結束本次查詢。選第二項時以該筆 `localId` 及 `intent: "status"` 查詢；若回覆 `needs_input`，說明缺少案件編號，請本人提供可核對的識別資訊。選第三項時以原日期及機構條件和 `intent: "discover"` 查詢。
 
 回覆範例，欄位及筆數依工具實際結果填寫：
 
@@ -76,24 +129,7 @@ description: 使用者要查詢報備案件進度、核對特定班次或重新�
 
 僅將 `localId` 用於後續工具呼叫。工具未提供預填時段或機構名稱時，勿從日期或識別碼推測。`needs_input` 才依缺少的資料請本人補充；尚待選擇時先呈現上述摘要與選項。
 
-- 本人問某天某機構某班的進度時，傳同一天的 from、to、機構及 startTime、endTime（HH:mm）。只有班別名稱時，先用 bbgu_settings_find_institution 及 bbgu_settings_find_shift 核對該機構班別，無法確認就請本人提供起訖。不要猜時間。
-- 本人未指定進度時省略 progress，先由 BBGU 比對本機。收到 choices 時列出相關案件，詢問要查哪一案目前的平台狀態，或搜尋期間其他案件；取得選擇前不查平台。選定既有案後傳 localId、intent: "status"；缺案號時請本人補充識別資訊。選擇期間搜尋時傳原日期與機構條件、intent: "discover"，勿帶 localId 或 caseNumber。
-- 一般已核准快取可直接回答；要求確認平台現況時使用 intent: "status"。審核中先單查審核中，完整查無才單查已核准。未送審只查未送審。舊預覽進度未知時分開查未送審、審核中、已核准。平台日期精度到日，時段由本機及明細核對。
-- 本人要求強制重查時傳 forceRefresh: true。本人指定篩選進度或要求日期清單時，傳 progress 陣列，保留指定範圍。不要以本機一案代替全站清單。
-- 回覆註明本機或平台來源，顯示案件編號、進度、送審日期及已核實的被支援機構與支援起訖。localId 只供工具關聯。未核實欄位明確標示，勿推測。
-- 同案號視為同一案。額外候選先詢問本人是否為要管理的案件；拒絕或未確認時不納管。本人確認後取得完整機構與起訖，傳 caseNumber、intent: "adopt" 及 adoptIntervals（每筆 institutionCode、startAt、endAt，格式 YYYY-MM-DDTHH:mm）核對後才納管。缺明細或核對不符時維持待確認。
-- 期間搜尋若回傳有案號的 `candidate`，或 `incomplete` 且有案號的案件，逐筆列出已核實欄位及缺漏，接著詢問「這筆是否為你要查找並由 BBGU 管理的案件？」多筆時請本人選擇案件。即使機構或時段尚未核實，也要提出此選擇。
-- 本人確認要管理後，請補充缺少的機構及完整支援起訖，再核對平台明細。若本機有缺案號的相關紀錄，先核對是否為同一案；無法唯一核實時保留待確認，避免新增重複紀錄。本人拒絕時結束候選處理。
-- missingDetails、pending_verification、needs_confirmation 表示仍有資料待核對。不得推斷已送出、未送出或應重新登錄。
+### Follow-Up Actions
 
-## 接續操作
-
-第一次需要平台時提醒本人在專用 Chrome 登入。在同一對話保留視窗可繼續查詢。本人另有明確要求時，使用對應的 bbgu_register_launch、bbgu_cancel 或 bbgu_change，逐次取得核准。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。僅在工具明示共用模式時，保留視窗可跨對話接續。下一次操作會重新驗證登入，關窗後必須重新登入。
-
-僅核對刪除前的原案狀態時可用 forCancellation: true、category: "register" 與案件 localId、案號或日期。收到 approved_locked 時告知已核准，無法變更或刪除。本人直接要求變更或移除時使用對應業務入口，不必先另開查詢。
-
-session_busy 時等待上一操作結束。failed 時回報 stage 和 reason，勿解讀為查無案件，勿自動重送、操作通用瀏覽器或索取未遮蔽資料。
-
-收到 session_busy 時請本人先完成原操作，不要排隊重試。session_recovery_required 或 needs_verification 時先核對原回執與專用視窗，勿重送。
-
-若 bbgu_case_query 描述標示「離線驗收」，只接受本人明確要求的虛構 DEMO-001，傳 category=register、caseNumber=DEMO-001、forceRefresh=true。回覆標明離線、是否沿用視窗及虛構進度。勿使用真實資料、切換模式或推斷正式進度。收到 restart_required 請本人另開對話。
+本人直接要求變更或移除時使用對應業務入口，不必先另開查詢。
+在同一對話保留視窗可繼續查詢。本人另有明確要求時，使用對應的 bbgu_register_launch、bbgu_cancel 或 bbgu_change，逐次取得核准。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。僅在工具明示共用模式時，保留視窗可跨對話接續。下一次操作會重新驗證登入，關窗後必須重新登入。

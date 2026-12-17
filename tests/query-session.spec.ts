@@ -29,13 +29,27 @@ function preview(store: CaseStore) {
   return id;
 }
 
+test("date matches wait for a choice and status requires a case number", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("cases.sqlite"), now);
+  try {
+    const localId = preview(store);
+    const unexpectedSearch = async () => { throw Error("unexpected platform query"); };
+    const local = await executeQuery(store, input, unexpectedSearch, async () => []);
+    expect(local).toMatchObject({ status: "needs_confirmation", choices: ["status", "discover"],
+      cases: [{ localId, caseNumber: null, verification: "incomplete" }] });
+    const selected = await executeQuery(store, { category: "register", localId, intent: "status" },
+      unexpectedSearch, async () => []);
+    expect(selected.status).toBe("needs_input");
+  } finally { store.close(); }
+});
+
 for (const progress of ["未送審", "審核中", "已核准"]) {
   test("old previews without progress use separate searches and bind " + progress, async ({}, info) => {
     const store = new CaseStore(info.outputPath("cases.sqlite"), now);
     try {
       const id = preview(store);
       const calls: string[][] = [];
-      const reply = await executeQuery(store, input, async q => {
+      const reply = await executeQuery(store, { category: "register", localId: id }, async q => {
         calls.push(q.progress);
         expect(q.institutionCode).toBe("DEMO");
         expect(q).not.toHaveProperty("startTime");
@@ -47,7 +61,7 @@ for (const progress of ["未送審", "審核中", "已核准"]) {
       expect(store.read(id)?.prefill).toEqual([shift]);
       expect(store.read(id)?.submittedDate).toBe(progress === "未送審" ? null : "2026-12-13");
       calls.length = 0;
-      await executeQuery(store, input, async q => {
+      await executeQuery(store, { category: "register", localId: id }, async q => {
         expect(q.caseNumber).toBe("NO1");
         calls.push(q.progress);
         return q.progress[0] === "審核中" ? empty : listing(q.progress[0]);
@@ -63,7 +77,7 @@ test("incomplete, mismatched or ambiguous evidence cannot bind the old preview",
   try {
     const id = preview(store);
     for (const variant of ["partial", "missing", "mismatch", "multiple"]) {
-      const result = await executeQuery(store, input, async q => {
+      const result = await executeQuery(store, { category: "register", localId: id }, async q => {
         if (q.progress[0] === "未送審") return listing("未送審");
         if (variant === "partial") return { total: 2, cases: [] };
         if (variant === "multiple") return listing(q.progress[0], "OTHER");
@@ -79,13 +93,16 @@ test("incomplete, mismatched or ambiguous evidence cannot bind the old preview",
 test("specific cache, force refresh, explicit filters and date lists have distinct scopes", async ({}, info) => {
   const store = new CaseStore(info.outputPath("cases.sqlite"), now);
   try {
-    store.syncSubmitted({ category: "register", caseNumber: "NO1", progress: "已核准", submittedDate: "2026-12-13", actual: [shift] });
+    const localId = store.syncSubmitted({ category: "register", caseNumber: "NO1", progress: "已核准", submittedDate: "2026-12-13", actual: [shift] });
     const exact = { ...input, institutionName: undefined, institutionCode: "DEMO" };
     const calls: unknown[] = [];
     const search = async (q: unknown) => { calls.push(q); return empty; };
-    expect((await executeQuery(store, exact, search, async () => [])).status).toBe("ok");
+    expect(await executeQuery(store, exact, search, async () => [])).toMatchObject({
+      status: "needs_confirmation", choices: ["status", "discover"], cases: [{ localId, caseNumber: "NO1" }],
+    });
+    expect((await executeQuery(store, { category: "register", localId }, search, async () => [])).status).toBe("ok");
     expect(calls).toHaveLength(0);
-    await executeQuery(store, { ...exact, forceRefresh: true }, search, async () => []);
+    await executeQuery(store, { category: "register", localId, forceRefresh: true }, search, async () => []);
     expect(calls[0]).toMatchObject({ caseNumber: "NO1", progress: ["已核准"] });
     await executeQuery(store, { category: "register", dates: input.dates, progress: ["審核中", "已核准"] }, search, async () => []);
     expect(calls[1]).not.toHaveProperty("caseNumber");
