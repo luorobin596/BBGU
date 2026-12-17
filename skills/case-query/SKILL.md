@@ -40,9 +40,11 @@ description: >-
 
 ### Add Confirmed Platform Cases to Local Records
 
-1. 同案號視為同一案。期間搜尋回傳有案號的 candidate 或 incomplete 時，即使機構或時段未核實，仍逐筆列出已知欄位與缺漏，詢問「這筆是否為你要查找並由 BBGU 管理的案件？」多筆時請本人選定。拒絕時結束候選處理。
-2. 本人確認後補齊機構與完整起訖。若本機有缺案號的相關紀錄，先核對是否同案，無法唯一核實時維持待確認，避免重複新增。
-3. 傳 caseNumber、intent: "adopt" 及 adoptIntervals（每筆 institutionCode、startAt、endAt，格式 YYYY-MM-DDTHH:mm）。核對平台明細後才納管，缺明細或不符時維持待確認。
+1. 有案號且有 candidateId 的候選，即使缺明細也要詢問是否為要管理的案件。本人選定後依第 6 節確認機構，再取得全案起訖。選定案件、確認機構、補充時間均不能代替最終納管同意。
+2. 在同一則回覆列出平台案號、進度、送審日期、每家機構全名、代碼與完整起訖。缺明細時說明「平台未提供明細，機構與時段將依你確認的資料保存」。詢問「是否將此案件納入 BBGU 管理？」結束回合等待明確同意。拒絕即停止。
+3. 同意後呼叫 bbgu_case_query，傳 category=register、intent=adopt、caseNumber、原 candidateId、adoptIntervals（每筆 institutionCode、startAt、endAt，YYYY-MM-DDTHH:mm）與逐筆對應的 institutionNames。沿用原查詢，勿另查進度。候選限同一連線十分鐘內使用，新查詢會取代舊結果。缺識別碼或已過期時，先詢問是否重新查證。
+4. 若回傳 matches，以序號與建立時間列出無案號紀錄，即使只有一筆也要詢問是否同案。本人明確選定才以相同資料加 bindLocalId 再送出。無法區分就停止。本人核准表單後，只有 adopted 才回報成功。already_managed 表示已有同案，not_applied 表示未保存。
+5. detailSource=user 標示「本人核實」，platform 標示「平台核實」。有 portalIntervals 時並列平台與本機差異，請本人核對，勿覆寫。incompleteList 或缺少唯一案號時停止納管。候選及本機識別碼只用於工具。
 
 ## 5. Decision Rules
 
@@ -83,7 +85,7 @@ description: >-
 若回覆 `source: "local"`、`status: "needs_confirmation"` 且含 `choices`，依下列順序回覆本人：
 
 1. 說明查詢日期與本機找到的案件數，以 `cases` 的筆數為準。逐筆列出進度、案件編號、送審日期、被支援機構及支援起訖。
-2. `caseNumber` 或 `submittedDate` 為空時寫「尚無」。`intervals` 有資料時列出機構代碼與起訖，沒有時寫「機構與支援起訖未核實」。若 `verification` 為 `incomplete`，明確指出尚待核對的欄位。進度依 `progress` 原值呈現。
+2. `caseNumber` 或 `submittedDate` 為空時寫「尚無」。`intervals` 有資料時列出可用的 institutionNames、機構代碼、起訖及明細來源，沒有時寫「機構與支援起訖未核實」。若 `verification` 為 `incomplete`，明確指出尚待核對的欄位。進度依 `progress` 原值呈現。
 3. 接著提供三個選項，請本人選擇。第一項只查看本機紀錄，第二項確認指定案件目前的平台狀態，第三項依日期範圍到政府平台搜尋案件。多筆案件依畫面回覆順序編號，選第二項時請本人指定案件編號序列。取得選擇前不查平台。
 
 回覆範例，欄位及筆數依工具實際結果填寫：

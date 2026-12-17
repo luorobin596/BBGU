@@ -3,7 +3,7 @@ import { createPortalNavigator } from "../browser/portal.js";
 import { openSession } from "../browser/session.js";
 import { inspectQueryPage, readSupportIntervals, type ListQuery } from "../browser/query.js";
 import { handoffRemoval, waitForRemoval } from "../browser/cancel.js";
-import { CaseStore, type Interval } from "../records/store.js";
+import { CaseStore, sameIntervals, type Interval } from "../records/store.js";
 import { locateCancellationTarget, verifyRemovalResult } from "../workflows/cancellation-target.js";
 import { prepareCancellation, type CancellationPlan } from "../workflows/cancel.js";
 import { prepareChange } from "../workflows/change.js";
@@ -89,8 +89,10 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     const page = active.control ?? active.context.pages()[0];
     const draft = progress === "未送審" ? (known ?? local)?.prefill : undefined;
     const intervals = known?.actual.length ? known.actual :
-      draft?.length && !await page.getByRole("link", { name: "瀏覽", exact: true }).count()
+      draft?.length && (known ?? local)?.detailSource !== "user" && !await page.getByRole("link", { name: "瀏覽", exact: true }).count()
         ? draft : await services.readSupportIntervals(page, caseNumber);
+    const personal = (known ?? local)?.detailSource === "user" ? (known ?? local)?.prefill : undefined;
+    if (personal && !sameIntervals(personal, intervals)) return report("needs_confirmation");
     if (!intervals.length || (draft && (draft.length !== intervals.length ||
         !draft.every(shift => intervals.some(other => sameShift(shift, other)))))) return report("needs_confirmation");
     if ((input.dates || input.institutionCode) && !intervals.some(shift =>

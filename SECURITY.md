@@ -38,3 +38,11 @@ macOS 受信任安裝需通過既有 Node、外掛位置與宿主檢查。正式
 開發專案保存 4.2 的核准摘要。session:enable 固定核對本機市集、Codex 安裝副本、建置摘要、完整封裝（含執行期依賴，排除可變的共用設定）、Node 與 Codex 執行檔、系統及宿主版本、可讀的權限設定及路徑權限。啟用前由本人核實本機模式及 Ask for approval。取消或逾時不得啟用。共用設定使用同目錄的私人暫存檔及原子更名。市集永遠維持停用。
 
 管理指令及更新會檢查已知條件，不是背景監控。對話臨時權限、未寫入設定的 UI 切換及外部政策異動仍需本人確認。即使有權限建立本機設定也不能據此自動授予其他平台資格。以不同建置或配置重新驗收後才可替換專案的核准紀錄。
+
+### 4.2 差異判定
+
+執行 `npm run session:status`。enabled 代表安裝設定，verified 代表目前資格。兩者均為 true 才能共用。若驗證失敗且設定仍啟用，先結束使用中的工作階段並執行 `npm run session:disable`。依 changes 逐項比對，environmentChanged 需要核對宿主與權限。只有所有項目都受影響或無法核實時才完整重驗。
+
+原核准摘要保留於 session-42.json。session-baseline.json 的 files 來自完整摘要相符的歷史封裝。以 session-scope.mjs 的 inventory 讀取受控候選包。核對純文字修改沒有涉及授權、工具或隔離後，將對應路徑的摘要加入 approvedText 的陣列，免重跑 4.2。不可按副檔名或自動從安裝副本核准。
+
+業務與環境變更先查直接及間接影響，保留未受影響證據。經審查無影響或完成指定補驗後，在 reviews 追加 build、payload、environment 三項精確摘要，result 填 unaffected 或 retested，evidence 指向逐項審查紀錄。變更須與證據一起審閱。市集和副本仍須一致。更新失敗時保留原證據，核對失敗保持停用，原本停用者只可由本人重新啟用。

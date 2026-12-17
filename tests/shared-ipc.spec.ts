@@ -49,6 +49,9 @@ test("independent clients share one manager, authenticate and recover only after
       expect(await Promise.race([response, exit])).toEqual([{ status: "ok", source: "portal", cases: [] }]);
       expect((await exit)[0]).toBe(0);
     }
+    const adopt = request("case-query", { category: "register", caseNumber: "COMPARE", intent: "adopt",
+      adoptIntervals: [{ institutionCode: "DEMO", startAt: "2026-12-28T09:00", endAt: "2026-12-28T10:00" }] });
+    expect(await start(adopt).reply).toEqual({ status: "ok", source: "portal", cases: [] });
     const first = query();
     expect(await start(first).reply).toEqual({ status: "ok", actions: 1 });
     expect(await start(first).reply).toEqual({ status: "already_received" });

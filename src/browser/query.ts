@@ -197,7 +197,9 @@ export async function readSupportIntervals(page: Page, caseNumber: string) {
   checkPortal(page);
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "開始日期", exact: true }) });
   const intervals = [];
-  if (await table.count() === 1) {
+  const tables = await table.count();
+  let invalidDetails = tables > 1;
+  if (tables === 1) {
     const headers = (await table.getByRole("columnheader").allTextContents()).map(text => text.trim());
     const columns = ["被支援機構代碼", "開始日期", "結束日期"].map(label =>
       headers.indexOf(label) === headers.lastIndexOf(label) ? headers.indexOf(label) : -1);
@@ -207,6 +209,7 @@ export async function readSupportIntervals(page: Page, caseNumber: string) {
         const [code, from, to] = columns.map(index => cells[index]?.trim() ?? "");
         const startAt = detailTime(from), endAt = detailTime(to);
         if (!/^[A-Za-z0-9]+$/.test(code) || !startAt || !endAt || startAt >= endAt) {
+          invalidDetails = true;
           intervals.length = 0;
           break;
         }
@@ -218,6 +221,7 @@ export async function readSupportIntervals(page: Page, caseNumber: string) {
   await back.click();
   await row.waitFor();
   checkPortal(page);
+  if (invalidDetails) throw Error("ambiguous_support_details");
   return intervals;
 }
 

@@ -4,6 +4,7 @@ import { closeSync, fsyncSync, lstatSync, openSync, readFileSync, readdirSync, r
   renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { inventory, compareScope } from "./session-scope.mjs";
 import { applicationBuild } from "../src/shared/build.ts";
 
 export const codex = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
@@ -90,21 +91,40 @@ export function readState(root) {
   return state;
 }
 
-export function verify(loc, review = accepted, fingerprint = environment) {
+export function verify(loc, review = accepted, fingerprint = environment, baseline = undefined) {
   const { root, current, version } = loc;
   const build = applicationBuild(root);
   const manifest = metadata(join(root, "shared-session-build.json"));
-  requireSafe(version === review.version && build === review.build && manifest.version === 2 &&
-    manifest.build === build, "建置摘要或版本已改變");
-  requireSafe(payloadHash(root) === review.payload && payloadHash(current) === review.payload,
-    "市集、安裝內容或依賴已改變");
-  requireSafe(readState(current).enabled === false, "市集副本必須維持停用");
+  requireSafe(version === review.version && manifest.version === 2 && manifest.build === build, "建置摘要或版本已改變");
+  const payload = payloadHash(root);
+  requireSafe(payloadHash(current) === payload, "市集、安裝內容或依賴已改變");
   requireSafe(metadata(join(root, "register-activation.json")).node === realpathSync(process.execPath),
     "執行中的 Node 路徑與安裝紀錄不符");
-  requireSafe(fingerprint(loc) === review.environment, "宿主、系統設定或權限已改變");
+  const hostDigest = fingerprint(loc);
+  let scope;
+  if (payload !== review.payload || build !== review.build || (review === accepted && hostDigest !== review.environment)) {
+    requireSafe(review === accepted || baseline, "市集、安裝內容或依賴已改變");
+    baseline ??= metadata(new URL("./session-baseline.json", import.meta.url));
+    requireSafe(baseline.payload === review.payload, "缺少相符的 4.2 基準");
+    const changes = compareScope(baseline.files, inventory(root), baseline.approvedText);
+    const groups = Object.keys(changes);
+    const textOnly = build === review.build && groups.length === 1 && groups[0] === "沿用指引";
+    const evidence = baseline.reviews.find(item => item.build === build && item.payload === payload &&
+      item.environment === hostDigest && item.evidence?.trim() &&
+      ["unaffected", "retested"].includes(item.result));
+    scope = { changes, eligible: (groups.length === 0 && payload === review.payload && build === review.build) || textOnly || !!evidence, evidence: evidence?.evidence };
+  }
+  requireSafe(readState(current).enabled === false, "市集副本必須維持停用");
+  const environmentChanged = hostDigest !== review.environment && !scope?.evidence;
+  if (environmentChanged || scope?.eligible === false) {
+    const reasons = [];
+    if (environmentChanged) reasons.push("宿主、系統設定或權限已改變");
+    if (scope?.eligible === false) reasons.push("封裝差異待核對");
+    throw Object.assign(Error(reasons.join("、")), { details: { environmentChanged, changes: scope?.changes } });
+  }
   const state = readState(root);
   requireSafe(state.enabled === false || state.build === build, "啟用設定與建置不符");
-  return { build, enabled: state.enabled !== false };
+  return { build, payload, enabled: state.enabled !== false, ...(scope && { scope }) };
 }
 
 export function requireIdle(parent) {
@@ -117,11 +137,11 @@ export function requireIdle(parent) {
   if (lstatSync(owner, { throwIfNoEntry: false })) checkNode(owner, false, 0o600);
 }
 
-export function writeState(root, enabled) {
+export function writeState(root, enabled, build = accepted.build) {
   const file = join(root, markerName);
   checkNode(root, true);
   checkNode(file, false, 0o600);
-  const state = enabled ? { host, version: 2, instance: randomUUID(), build: accepted.build }
+  const state = enabled ? { host, version: 2, instance: randomUUID(), build }
     : { version: 2, enabled: false };
   const tmp = join(root, ".bbgu-session-" + randomUUID());
   const fd = openSync(tmp, "wx", 0o600);
@@ -136,7 +156,7 @@ export function writeState(root, enabled) {
 export function restoreAfterUpdate(before, after, check = verify, write = writeState) {
   const next = check(after);
   requireSafe(!next.enabled, "新安裝未以停用設定開始");
-  if (!before?.enabled || before.build !== next.build) return false;
-  write(after.root, true);
+  if (!before?.enabled || (before.build !== next.build && !next.scope?.eligible)) return false;
+  write(after.root, true, next.build);
   return true;
 }

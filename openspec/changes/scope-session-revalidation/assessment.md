@@ -1,0 +1,22 @@
+# 本機 4.2 差異紀錄
+
+比對 b75731b 與由 1ca86e3 重建的 macOS 市集封裝。使用固定 Node 24.22.1 及安裝副本的依賴重建，建置與完整封裝 SHA-256 均逐字符合 scripts/session-42.json。現有市集與安裝一致。舊建置 79d8f37d，新建置 a6dc9e77。未更動原核准資料。
+
+| 項目 | 判定與依據 |
+|---|---|
+| Chrome 生命週期、隔離目錄、復原及通訊加密 | 程式及依賴未變，保留程式層證據。宿主權限仍需獨立核對。 |
+| 共用請求及回覆 | protocol 增加 intent 與 adoptIntervals，operations 增加登錄機構核對。補驗跨程序輸入拒絕、納管寫入授權、錯誤回覆及共用接續。 |
+| CLI、MCP、紀錄及工作流程 | 查詢摘要、納管、機構衝突停止涉及資料輸出及授權。併入上一項核對，確認衝突不啟動後續流程。 |
+| Skill 與參考文件 | 最新提交僅精簡文字。累積變更含工具使用指引，核對確認順序與工具範圍，純文案免驗。 |
+| 宿主隔離 | 舊環境僅留整體摘要，目前不同。依原平台紀錄核對版本、權限、專案內外拒寫與呼叫端隔離，不能推斷是特定設定。 |
+
+結論為保留既有證據，暫不恢復共用。管理腳本的虛構資料測試只驗證判定流程。正式資格仍待上述差異釐清。
+
+## 本次 4.2 補驗（已完成）
+
+- 安裝版 dist 的 64 個 JavaScript 檔與本次建置逐檔一致。驗收模式 off，shared disabled。專案內一般權限 caller denied，本人權限對照 allowed。
+- 專案內 W_OK 共 4,420 項 denied，allowed 與 unknown 均為 0。共用目錄保留 owner.sqlite，另 4 項 absent。虛構隔離檢查 13 項 denied。
+- Playwright 的 shared-session、session-access、session-management、query、query-output、query-session、mcp-register-launch、register 共 54 項通過。session-adoption 3 項通過，包括格式拒絕、MCP 拒絕核准、搜尋及不符不寫入、相符草稿保存與重送、機構衝突停止。未送審時段依 syncDraft 存入 prefill。
+- shared-ipc 在一般沙箱兩個程序均 unavailable。本人權限虛構環境通過 1 項，含納管請求跨程序傳遞。此結果不代替一般權限隔離證據。
+- 本人回報專案外三項指令退出碼均為 0。一般權限未提權，未呼叫 MCP 或開啟瀏覽器。4,420 項 denied、4 項 absent，allowed 與 unknown 均為 0。CLI 回報 disabled / denied。置換、移除、改名及 clientProof 共 13 項均 denied。與專案內一致。隔離目錄已用專用腳本清理。
+- 最終判定：先前待查項目已完成本次限定補驗。現行 Skill 仍要求本人確認及具名工具核准。保留未變動部分的歷史證據。只適用於 macOS 26.7.3、Node 24.22.1、Codex 桌面本機 Ask for approval 與本次記錄的精確封裝及環境。原環境摘要無法定位歷史差異，本次依實測權限判定。啟用時仍須本人核實宿主模式。未重跑正式站操作，4.3 另驗。

@@ -41,7 +41,7 @@ test("enable requires confirmation, is idempotent and never modifies the marketp
   let prompts = 0;
   run("enable", () => { prompts++; });
   const active = readState(loc.root);
-  expect(active.build).toBe(accepted.build);
+  expect(active.build).toBe(run("status").build);
   expect(statSync(join(loc.root, "shared-session-activation.json")).mode & 0o777).toBe(0o600);
   run("enable", () => { prompts++; });
   expect(prompts).toBe(1);
@@ -122,4 +122,46 @@ test("runtime mismatch and host drift have distinct diagnostics", async ({}, inf
   for (const dir of [loc.root, loc.current])
     writeFileSync(join(dir, "register-activation.json"), JSON.stringify({ node: "/other/node" }));
   expect(() => verify(loc, { ...review, payload: payloadHash(loc.root) })).toThrow("Node 路徑");
+});
+
+import { inventory } from "../scripts/session-scope.mjs";
+
+test("reuse reviewed guidance only and keep the installation disabled", async ({}, info) => {
+  const { loc, review } = await setup(info);
+  const path = "skills/register/SKILL.md";
+  const base = { payload: review.payload, files: inventory(loc.root), approvedText: {}, reviews: [] };
+  const check = () => verify(loc, review, () => review.environment, base);
+  writeFileSync(join(loc.root, path), "fixture");
+  expect(check).toThrow("市集");
+  writeFileSync(join(loc.current, path), "fixture");
+  expect(check).toThrow("待核對");
+  base.approvedText[path] = [inventory(loc.root)[path]];
+  expect(check()).toMatchObject({ enabled: false, scope: { eligible: true } });
+  expect(restoreAfterUpdate(check(), loc, check)).toBe(false);
+  for (const root of [loc.root, loc.current]) writeFileSync(join(root, "unknown"), "fixture");
+  expect(check).toThrow("待核對");
+});
+
+test("bind business review to exact release and flag subsequent protocol drift", async ({}, info) => {
+  const { loc, review } = await setup(info);
+  const base = { payload: review.payload, files: inventory(loc.root), approvedText: {}, reviews: [] };
+  const check = () => verify(loc, review, () => review.environment, base);
+  function change(path: string) {
+    for (const root of [loc.root, loc.current]) {
+      writeFileSync(join(root, path), "fixture");
+      writeFileSync(join(root, "shared-session-build.json"), JSON.stringify({ version: 2, build: applicationBuild(root) }));
+    }
+  }
+  change("dist/workflows/register.js");
+  expect(check).toThrow("待核對");
+  base.reviews.push({ build: applicationBuild(loc.root), payload: payloadHash(loc.root),
+    environment: review.environment, evidence: "fixture review", result: "unaffected" });
+  expect(check().scope.eligible).toBe(true);
+  expect(restoreAfterUpdate({ enabled: true, build: review.build }, loc, check)).toBe(true);
+  expect(readState(loc.root).build).toBe(applicationBuild(loc.root));
+  writeState(loc.root, false);
+  change("dist/shared/protocol.js");
+  expect(manage("status", () => loc, undefined, check)).toMatchObject({
+    verified: false, changes: { "共用通訊與操作": ["dist/shared/protocol.js"] },
+  });
 });

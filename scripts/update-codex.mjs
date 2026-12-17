@@ -16,7 +16,7 @@ async function update() {
   let before;
   try { before = verify(loc); }
   catch (error) {
-    console.warn(error.message, "請重新驗收 4.2。");
+    console.warn(error.message, "請核對 4.2 差異。");
     if (readState(loc.root).enabled !== false) writeState(loc.root, false);
   }
   const staging = join(source, ".bbgu-update");
@@ -54,9 +54,9 @@ async function update() {
       const after = installation();
       requireIdle(after.parent);
       const restored = restoreAfterUpdate(before, after);
-      console.log(restored ? "相同的已驗收建置，已恢復共用。" : "共用維持停用。");
+      console.log(restored ? "已核對 4.2 證據，已恢復共用。" : "共用維持停用。");
     } catch (error) {
-      console.warn("無法保留共用資格，請重新驗收 4.2。", error.message);
+      console.warn("無法保留共用資格，請核對 4.2 差異。", error.message);
     }
     console.log("BBGU 已更新。請在新的 Codex 對話載入同一個 BBGU。");
   } finally {

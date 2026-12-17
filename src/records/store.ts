@@ -276,6 +276,12 @@ export class CaseStore {
         ON CONFLICT(localId) DO UPDATE SET state=excluded.state, caseNumber=excluded.caseNumber,
         progress=excluded.progress, submittedDate=excluded.submittedDate, lastCheckedAt=excluded.lastCheckedAt`)
         .run(id, data.category, state, data.caseNumber, data.progress, data.submittedDate, at, at);
+      if (this.#db.prepare("SELECT 1 FROM case_adoptions WHERE localId=?").get(id)) {
+        const prior = this.#db.prepare("SELECT institutionCode,startAt,endAt FROM intervals WHERE localId=? AND source=?")
+          .all(id,existing?.state === "submitted" ? "actual" : "prefill") as unknown as Interval[];
+        if (!sameIntervals(prior, intervals) || confirmation === "user") throw Error("case_identity_conflict");
+        this.#db.prepare("UPDATE case_adoptions SET source='platform' WHERE localId=?").run(id);
+      }
       this.replaceIntervals(id, state === "submitted" ? "actual" : "prefill", intervals);
       this.recordEvent(id, state, at);
       if (state === "submitted" && data.category === "register") this.#institutions.qualifyBySupportDays(now);
@@ -350,6 +356,47 @@ export class CaseStore {
     return rows.map(row => this.read(String(row.localId))!);
   }
 
+  refreshAdoption(localId: string, caseNumber: string, progress: string, submittedDate: string | null) {
+    if ((progress === "未送審") !== (submittedDate === null)) return;
+    this.#db.prepare(`UPDATE cases SET progress=?,submittedDate=?,lastCheckedAt=?
+      WHERE localId=? AND caseNumber=? AND (submittedDate IS NULL OR submittedDate=?)
+      AND localId IN (SELECT localId FROM case_adoptions)
+      AND coalesce(progress,'') NOT IN ('已刪除','申請撤案')`)
+      .run(progress,submittedDate,this.now().toISOString(),localId,caseNumber,submittedDate);
+  }
+
+  adoptionMatches(intervals: Interval[]) {
+    const rows = this.#db.prepare(`SELECT localId,createdAt FROM cases WHERE category='register'
+      AND caseNumber IS NULL AND state!='submitted' AND coalesce(progress,'未送審')='未送審'
+      AND NOT EXISTS (SELECT 1 FROM registration_links r WHERE r.localId=cases.localId)
+      ORDER BY createdAt,localId`).all();
+    return rows.flatMap(row => {
+      const saved = this.#db.prepare("SELECT institutionCode,startAt,endAt FROM intervals WHERE localId=? AND source='prefill'")
+        .all(row.localId) as unknown as Interval[];
+      return sameIntervals(saved, intervals) ? [{ localId: String(row.localId), createdAt: String(row.createdAt) }] : [];
+    });
+  }
+
+  adoptCase(row: { caseNumber: string; progress: string; submittedDate: string | null },
+    intervals: Interval[], names: string[], source: "user" | "platform", target?: string) {
+    return this.transaction(() => {
+      if (this.#db.prepare("SELECT 1 FROM cases WHERE caseNumber=?").get(row.caseNumber)) throw Error("already_managed");
+      const matches = this.adoptionMatches(intervals);
+      if (target ? !matches.some(m => m.localId === target) : matches.length) throw Error("selection_changed");
+      const id = target ?? randomUUID();
+      const now = this.now().toISOString();
+      const state = source === "platform" && row.submittedDate ? "submitted" : "prepared";
+      this.#db.prepare(`INSERT INTO cases(localId,category,state,caseNumber,progress,submittedDate,lastCheckedAt,createdAt)
+        VALUES(?,'register',?,?,?,?,?,?) ON CONFLICT(localId) DO UPDATE SET state=excluded.state,
+        caseNumber=excluded.caseNumber,progress=excluded.progress,submittedDate=excluded.submittedDate,lastCheckedAt=excluded.lastCheckedAt`)
+        .run(id,state,row.caseNumber,row.progress,row.submittedDate,now,now);
+      this.replaceIntervals(id, state === "submitted" ? "actual" : "prefill", intervals);
+      this.#db.prepare("INSERT INTO case_adoptions VALUES(?,?,?)").run(id,source,JSON.stringify(intervals.map((i,k) => ({ ...i, name: names[k] }))));
+      this.recordEvent(id,state,now);
+      return id;
+    });
+  }
+
   findByNumber(caseNumber: string) {
     const row = this.#db.prepare("SELECT localId FROM cases WHERE caseNumber=?").get(caseNumber);
     return row && this.read(String(row.localId));
@@ -366,8 +413,22 @@ export class CaseStore {
       const intervals = this.#db.prepare(`SELECT institutionCode,startAt,endAt FROM intervals
         WHERE localId=? AND source=? ORDER BY startAt,endAt,institutionCode`);
       const events = this.#db.prepare("SELECT occurredAt,result FROM events WHERE localId=? ORDER BY id").all(localId);
-      return { ...row, ...canonical, prefill: intervals.all(localId, "prefill") as unknown as Interval[],
-        actual: intervals.all(actualId, "actual") as unknown as Interval[], events };
+      const adoption = this.#db.prepare("SELECT source,names FROM case_adoptions WHERE localId=?").get(actualId);
+      const detailSource = adoption?.source as "user" | "platform" | undefined;
+      const identities = adoption ? JSON.parse(String(adoption.names)) as (Interval & {name: string})[] : undefined;
+      const prefill = intervals.all(localId, "prefill") as unknown as Interval[];
+      const actual = intervals.all(actualId, "actual") as unknown as Interval[];
+      const institutionNames = identities && (actual.length ? actual : prefill).map(i =>
+        identities.find(a => a.institutionCode === i.institutionCode && a.startAt === i.startAt && a.endAt === i.endAt)!.name);
+      return { ...row, ...canonical, detailSource, institutionNames, prefill, actual, events };
     }, "BEGIN");
   }
+}
+
+
+export function sameIntervals(a: Interval[], b: Interval[]) {
+  const key = (i: Interval) => JSON.stringify([i.institutionCode,i.startAt,i.endAt]);
+  const keys = new Set(a.map(key));
+  return a.length > 0 && a.length === b.length && keys.size === a.length &&
+    new Set(b.map(key)).size === b.length && b.every(i => keys.has(key(i)));
 }

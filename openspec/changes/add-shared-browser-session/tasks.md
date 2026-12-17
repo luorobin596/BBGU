@@ -175,3 +175,7 @@ C 等待模擬登入時 D 回覆 session_busy，原畫面未變且沒有第二�
 ## 2026-12-14 4.3 前置作業
 
 已加入專案端 session:status、session:enable 及 session:disable。管理指令不進入 Plugin，離線重建的建置摘要及完整封裝摘要與 4.2 已驗收安裝一致。本人經 macOS 確認後已啟用該安裝。管理狀態 enabled=true、verified=true，已安裝 CLI 回覆 inactive，離線驗收為 off。未更新市集或啟動 Chrome。4.3 仍須本人在專案外完成 S1–S7。
+
+## 4.2 補驗後重新啟用
+
+本人回報建置 a6dc9e77 已啟用，管理狀態 enabled、verified、scope.eligible 皆為 true，CLI 回覆 inactive。見[補驗紀錄](../scope-session-revalidation/assessment.md)。此結果只確認啟用及初始狀態，S1–S7 仍依人工清單逐項核對。

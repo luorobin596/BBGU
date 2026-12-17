@@ -9,6 +9,11 @@ export const schema = `
     lastCheckedAt TEXT,
     createdAt TEXT NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS case_adoptions (
+    localId TEXT PRIMARY KEY REFERENCES cases(localId),
+    source TEXT NOT NULL CHECK(source IN ('user','platform')),
+    names TEXT NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS intervals (
     localId TEXT NOT NULL REFERENCES cases(localId),
     source TEXT NOT NULL CHECK (source IN ('prefill','actual')),

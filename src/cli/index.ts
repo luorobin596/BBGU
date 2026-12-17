@@ -211,6 +211,8 @@ async function main() {
       } else {
         for (const row of result.cases)
           console.log(`${result.source === "local" ? "本機紀錄" : "平台核對"}｜案號 ${row.caseNumber ?? "未核實"}｜申請進度 ${row.progress}｜送審日期 ${row.submittedDate ?? "空白"}｜${row.verification}` +
+            (row.detailSource ? (row.detailSource === "user" ? "｜本人核實" : "｜平台核實") : "") +
+            (row.portalIntervals ? "｜平台明細不符 " + JSON.stringify(row.portalIntervals) : "") +
             (row.intervals.length ? row.intervals.map(i => `\n  被支援機構 ${i.institutionCode}｜${i.startAt} 至 ${i.endAt}`).join("") : "｜機構及支援起訖未核實"));
         if ("choices" in result && result.choices) console.log("請選擇：查既有案件的平台狀態，或搜尋期間其他案件。");
         if (result.status !== "ok") console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);

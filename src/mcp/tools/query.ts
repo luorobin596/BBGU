@@ -1,3 +1,4 @@
+import { beginSearch, confirmAdoption } from "./adoption.js";
 import { demoInput } from "../../shared/acceptance.js";
 import type { Endpoint } from "../../shared/transport.js";
 import { submitOffline } from "../../cli/shared.js";
@@ -19,16 +20,19 @@ const input = z.strictObject({
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(),
+  candidateId: z.uuid().optional(), bindLocalId: z.uuid().optional(),
+  institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
 });
 const reply = z.union([queryFailure, z.strictObject({
   status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
-  missingDetails: z.number().int().positive().optional(),
+  incompleteList: z.boolean().optional(), missingDetails: z.number().int().positive().optional(),
   choices: z.array(z.enum(["status", "discover"])).optional(),
   cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
-    submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
+    detailSource: z.enum(["user","platform"]).optional(), institutionNames: z.array(field).optional(),
+    portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt 核對納管。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。新候選須本人確認並提供完整時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;
@@ -44,10 +48,20 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
   if (fixture && !demoInput.safeParse(args).success) return toolResult({ status: "offline_only" }, true);
   const parsed = input.safeParse(args);
   if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
-  try { validateQueryRequest(parsed.data); } catch (error) {
+  const { candidateId, bindLocalId, institutionNames, ...query } = parsed.data;
+  if (query.intent !== "adopt" && (candidateId || bindLocalId || institutionNames))
+    return toolResult({ status: "invalid_input" }, true);
+  try { validateQueryRequest(query); } catch (error) {
     return toolResult({ status: error instanceof Error && error.message === "missing_query_key" ? "needs_input" : "invalid_input" }, true);
   }
   if (!enabled) return toolResult({ status: "host_unverified" }, true);
+  if (query.intent === "adopt") {
+    if (!candidateId || !institutionNames || query.category !== "register" || !query.caseNumber || !query.adoptIntervals)
+      return toolResult({ status: "needs_input" }, true);
+    return confirmAdoption(server, { candidateId, bindLocalId, institutionNames, caseNumber: query.caseNumber,
+      adoptIntervals: query.adoptIntervals }, callId, signal);
+  }
+  const remember = beginSearch(server);
   try {
     const approval = await server.elicitInput({ mode: "form",
       message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
@@ -74,7 +88,8 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
     if (!data.success) return queryError({ status: "failed", stage: "接收查詢結果", reason: "回覆格式不符" });
     const result = data.data;
     if (result.status === "failed") return queryError(result);
-    const response = toolResult(result);
+    const response = toolResult(result.source === "portal" && query.category === "register" &&
+      !query.forCancellation && !result.incompleteList ? { ...result, cases: result.cases.map(remember) } : result);
     if (shared?.source === "portal" || queryConnection(server).reusable) response.content.push({ type: "text",
       text: shared ? "共用模式下，保留專用 Chrome 可跨對話接續，全部完成後再自行關窗。" : "保留專用 Chrome 可在本連線接續操作，全部完成後再自行關窗。" });
     if (result.missingDetails) response.content.push({ type: "text",

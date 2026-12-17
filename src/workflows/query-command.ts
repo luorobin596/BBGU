@@ -1,5 +1,5 @@
 import { validateListQuery, type ListQuery, type inspectQueryPage } from "../browser/query.js";
-import type { CaseStore, Interval } from "../records/store.js";
+import { sameIntervals, type CaseStore, type Interval } from "../records/store.js";
 import { cachedCaseSummary, portalSubmittedDate, refreshCaseListProgress } from "./case-query.js";
 import { locateCancellationTarget } from "./cancellation-target.js";
 import { sameShift, shiftSearch } from "./check-shifts.js";
@@ -14,7 +14,7 @@ export type QueryRequest = Omit<ListQuery, "progress"> & {
 type List = Awaited<ReturnType<typeof inspectQueryPage>>;
 type RegistrationRecord = NonNullable<ReturnType<CaseStore["read"]>>;
 type Summary = { localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
-  intervals: Interval[]; verification: "known" | "candidate" | "incomplete" };
+  intervals: Interval[]; detailSource?: "user" | "platform"; institutionNames?: string[]; portalIntervals?: Interval[]; verification: "known" | "candidate" | "incomplete" };
 const active = ["未送審", "審核中", "已核准"];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -61,8 +61,9 @@ function localMatches(store: CaseStore, q: QueryRequest) {
 
 function summary(record: RegistrationRecord): Summary {
   return { localId: record.localId, caseNumber: record.caseNumber, progress: record.progress ?? "待確認",
-    submittedDate: record.submittedDate, intervals: record.actual,
-    verification: record.actual.length ? "known" : "incomplete" };
+    submittedDate: record.submittedDate, intervals: record.actual.length ? record.actual : record.detailSource ? record.prefill : [],
+    ...(record.detailSource ? { detailSource: record.detailSource, institutionNames: record.institutionNames } : {}),
+    verification: record.actual.length || record.detailSource ? "known" : "incomplete" };
 }
 
 export async function executeQuery(store: CaseStore, request: QueryRequest,
@@ -126,28 +127,56 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     [...(requested.includes("未送審") ? [["未送審"]] : []), ...(others.length ? [others] : [])];
   const results = new Map<string, Summary>();
   const candidates: { row: List["cases"][number]; intervals: Interval[] }[] = [];
+  const seen = new Set<string>();
+  let listComplete = true;
   let complete = true;
   let missingDetails = 0;
   const unbound = local && !local.caseNumber;
   for (const statuses of groups) {
     const result = await search({ ...query, progress: statuses });
     if (result.total !== result.cases.length || new Set(result.cases.map(row => row.caseNumber)).size !== result.total ||
-        result.cases.some(row => !statuses.includes(row.progress) || !row.caseNumber ||
+        result.cases.some(row => seen.has(row.caseNumber) || !statuses.includes(row.progress) || !row.caseNumber ||
           (query.caseNumber && row.caseNumber !== query.caseNumber))) {
-      complete = false;
+      listComplete = false; complete = false;
       break;
     }
     for (const row of result.cases) {
       report("同步本機案件進度");
+      seen.add(row.caseNumber);
       const known = store.findByNumber(row.caseNumber);
       const submittedDate = row.rocSubmittedDate ? portalSubmittedDate(row.rocSubmittedDate) : null;
-      if (!unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
+      if (!known?.detailSource && !unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
           (!startTime || (known.actual.length ? known.actual : known.prefill).some(shift => matchesShift(request, shift)))) {
         refreshCaseListProgress(store, query.category, [row]);
         const saved = store.read(known.localId)!;
         if (saved.progress === row.progress) { results.set(saved.localId, summary(saved)); continue; }
       }
       const intervals = await details(row.caseNumber);
+      if (known?.detailSource && known.category === query.category) {
+        if (known.submittedDate && known.submittedDate !== submittedDate) {
+          complete = false;
+          results.set(known.localId, summary(known));
+          continue;
+        }
+        const prior = summary(known);
+        if (!intervals.length || !sameIntervals(prior.intervals, intervals)) {
+          complete = false;
+          if (!intervals.length) {
+            missingDetails++;
+            store.refreshAdoption(known.localId,row.caseNumber,row.progress,submittedDate);
+          }
+          results.set(known.localId, { ...prior, progress: row.progress, submittedDate,
+            ...(intervals.length ? { portalIntervals: intervals } : {}) });
+          continue;
+        }
+        if (submittedDate && row.progress !== "未送審")
+          store.syncSubmitted({ category: query.category, caseNumber: row.caseNumber, progress: row.progress, submittedDate, actual: intervals });
+        else if (!submittedDate && row.progress === "未送審" && !known.submittedDate)
+          store.syncDraft({ category: query.category, caseNumber: row.caseNumber }, intervals);
+        else { complete = false; continue; }
+        results.set(known.localId, summary(store.read(known.localId)!));
+        continue;
+      }
       if (!intervals.length) {
         complete = false; missingDetails++;
         if (!unbound) results.set(row.caseNumber, { caseNumber: row.caseNumber, progress: row.progress,
@@ -202,5 +231,5 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   }
   const hasExternal = [...results.values()].some(row => row.verification === "candidate");
   return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
-    cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
+    ...(!listComplete ? { incompleteList: true } : {}), cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
 }
