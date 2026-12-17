@@ -41,13 +41,11 @@ description: >-
 
 ### 4.4 Group Assignments and Verify Times
 
-同日接續的支援事件屬同一次申請時放在同一組，跨機構仍分列各自時段。接續判讀依本次事件及本人指示，即使沒有「巡迴」字樣也適用。獨立事件各用一組。同機構多日逐筆列出，空檔不填；重疊或來源有差異時由本人決定。
+同日接續的支援事件屬同一次申請時放在同一組，跨機構仍分列各自時段。依本次事件及本人指示判斷是否接續。獨立事件各用一組。同機構多日逐筆列出，空檔不填；重疊或來源有差異時由本人決定。
 
 ### 4.5 Prepare the Application and Launch the Browser
 
 正式站用 `bbgu_register_launch` 傳 `groups` 陣列，每組包含一或多個機構物件（`name`、已核對的 `code`、已知的 `city`、`district`、`kind`、`times`）。逐筆展開已核對班別為 `startDate`、`endDate`（`YYYY-MM-DD`）及 `startTime`、`endTime`（`HHmm`），跨午夜以實際結束日為準。缺公開代碼時可保留核對過的全名、地區及類別供本機查碼。工具會分別請本人核准啟動網頁自動化及保存本次申請。本版使用「持續」及空白附件。
-
-使用者明確要求離線驗收時，沿用測試入口 `bbgu_register_prepare`。已讀回且與當日一致的班別可用 `date` 和 `shift`。收到 `ready_for_review` 時由本人在同一視窗核對。 `pending_verification` 需先核對既有案件。
 
 ### 4.6 Hand Off to the User and Record the Outcome
 
