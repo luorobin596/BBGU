@@ -112,6 +112,13 @@
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#f0ee128-預覽取號局部補驗"
+    },
+    {
+      "build": "67183dd051f26405a59de2f68be79325347486dd5aa92f072a09e1868c45897a",
+      "payload": "22565ab2b5ded97fb42f94e93e99982ddd8acb509064f1c5281c239b12f6993b",
+      "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#afa68e6-預覽確認局部補驗"
     }
   ]
 }

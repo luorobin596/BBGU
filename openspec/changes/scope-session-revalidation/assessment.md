@@ -39,3 +39,13 @@
 - 僅適用上述差異及完整摘要。啟用仍須本人確認，S3 正式站補驗另列於 4.3。
 
 本人經 macOS 確認恢復共用，管理狀態 enabled、verified、scope.eligible 皆為 true，已安裝 CLI 回覆 inactive。
+
+## afa68e6 預覽確認局部補驗
+
+更新前以 verify 核實 7cd443b3（完整封裝 05227791）及啟用狀態，保存逐檔摘要供本次比對。更新後建置 67183dd0、完整封裝 22565ab2，環境摘要 06412c3a 與上一版相同。硬連結自行歸零後，核對內容相同的 13 個市集 Hono 程式檔，將權限由 0600 還原為已驗收的 0644。市集及安裝副本最終內容、權限及類型一致，安裝程式與 Skill 符合專案建置。
+
+- 除建置摘要外僅四檔變動。browser/register.js 取號後只確認固定提示，等待送審按鈕即停。cli/register-launch.js、shared/operations.js 和 records/register-launches.js 將停止階段轉為固定代碼。沿用未變更的授權、通訊協定、Chrome 生命週期、復原、資料留存及依賴證據。
+- 更新後 87 項離線測試通過，涵蓋提示不符、重複確認、預覽未到達、人工送審停點、CLI、MCP、共用互斥及跨程序操作。另以安裝模組和暫存 SQLite 驗證兩種預覽停止階段、保留首次錯誤及未知階段轉通用代碼。
+- 一般權限 W_OK 4,422 項 denied，allowed、unknown 皆為零，共用目錄 4 項 absent。session-access-check 為 disabled / denied，離線模式 off。限本次完整摘要。4.3 的 S3 正式站補驗另行追蹤。
+
+本人經 macOS 確認恢復共用。啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
