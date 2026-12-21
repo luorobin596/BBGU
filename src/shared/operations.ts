@@ -69,8 +69,8 @@ export function handler(browser: ManagedBrowser, createStore = () => new CaseSto
         if (!store.registerLaunches.accept(input)) return { status: "request_closed" };
         publish({ status: "accepted", localId: id });
       }
-      const stopped = () => {
-        if (command === "register") store.registerLaunches.recordStop(id, "registration", "workflow_stopped");
+      const stopped = (_error?: unknown, stage?: string) => {
+        if (command === "register") store.registerLaunches.recordWorkflowStop(id, stage);
       };
       try {
         const { session, navigate } = await browser.acquire();

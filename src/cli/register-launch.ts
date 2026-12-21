@@ -23,7 +23,7 @@ export async function runRegisterLaunch(value: unknown, createStore = () => new 
         error instanceof SessionInUseError ? "session_in_use" : "browser_unavailable");
       return;
     }
-    const stopped = () => store.registerLaunches.recordStop(grant.localId, "registration", "workflow_stopped");
+    const stopped = (_error?: unknown, stage?: string) => store.registerLaunches.recordWorkflowStop(grant.localId, stage);
     try {
       await runRegisterCommand(session.context, store, { input: command.groups },
         () => {}, stopped, () => {},

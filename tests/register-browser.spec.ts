@@ -16,7 +16,8 @@ test("one preview includes multiple locations and their separate intervals", asy
     { name: "乙機構", code: "B", city: "連江縣", kind: "other", times: [time("03")] },
   ], step => steps.push(step))).resolves.toBe("DEMO-001");
   expect(steps).toContain("輸入支援開始日期（機構 1/2，時段 2/2）");
-  expect(steps.at(-1)).toBe("確認已到達人工預覽");
+  expect(steps.slice(-4)).toEqual(["讀取登錄案件編號", "進入送審前預覽", "核對預覽確認提示", "確認已到達人工預覽"]);
+  await expect(page.getByRole("button", { name: "送審", exact: true })).toBeVisible();
   await expect(page.locator("pre")).toHaveText("甲機構 116/12/3 17:30 116/12/3 21:30 | 甲機構 116/12/5 17:30 116/12/5 21:30 | 乙機構 116/12/3 17:30 116/12/3 21:30");
   await page.reload();
   await page.locator(".select2-dropdown").evaluate(panel => {
@@ -48,6 +49,28 @@ test("an ambiguous number still hands off the preview and an unconfirmed preview
   await expect(prepareRegister(page, visits)).resolves.toBeNull();
   await expect(page.getByRole("button", { name: "送審", exact: true })).toBeVisible();
   await page.reload();
-  await page.locator("#preview").evaluate(el => { el.onclick = () => {}; });
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>("#preview")!.addEventListener("click", () => {
+      document.querySelector<HTMLButtonElement>("p + button")!.onclick = () => document.querySelector("p")!.parentElement!.remove();
+    });
+  });
   await expect(prepareRegister(page, visits)).rejects.toThrow(/Timeout/);
+});
+
+test("only the known preview confirmation is actionable", async ({ page }) => {
+  page.setDefaultTimeout(2500);
+  let html = registerPage.replace("確定要送此筆支援資料？", "確定要正式送審？");
+  await page.route(portalHome, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+  const visits = [{ name: "甲機構", code: "A", times: [{
+    startDate: "2027-12-03", endDate: "2027-12-03", startTime: "1730", endTime: "2130",
+  }] }];
+  await page.goto(portalHome);
+  const steps: string[] = [];
+  await expect(prepareRegister(page, visits, step => steps.push(step))).rejects.toThrow(/Timeout/);
+  expect(steps.at(-1)).toBe("核對預覽確認提示");
+  await expect(page.getByText("確定要正式送審？")).toBeVisible();
+  html = registerPage.replace("</p><button>確定", "</p><button>確定</button><button>確定");
+  await page.reload();
+  await expect(prepareRegister(page, visits)).rejects.toThrow("ambiguous_preview_confirmation");
+  await expect(page.getByText("確定要送此筆支援資料？")).toBeVisible();
 });

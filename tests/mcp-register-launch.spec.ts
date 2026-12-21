@@ -123,3 +123,20 @@ test("decline, timeout, failed spawn and failed persistence do not confirm a lau
     await sdk.client.close();
   }
 });
+
+test("preview failures record the first stage without page content", async ({}, info) => {
+  const file = info.outputPath("preview-stops.sqlite");
+  const store = new CaseStore(file);
+  const db = new DatabaseSync(file, { readOnly: true });
+  try {
+    for (const [stage, expected] of [["核對預覽確認提示", "preview_confirmation"],
+      ["確認已到達人工預覽", "preview_arrival"], ["other", "registration"]]) {
+      const id = randomUUID();
+      store.registerLaunches.begin(id, "demo", Date.now() + 60000);
+      store.registerLaunches.recordWorkflowStop(id, stage);
+      store.registerLaunches.recordWorkflowStop(id);
+      expect(db.prepare("SELECT step, code FROM register_launch_stops WHERE localId=?").get(id))
+        .toEqual({ step: expected, code: "workflow_stopped" });
+    }
+  } finally { db.close(); store.close(); }
+});

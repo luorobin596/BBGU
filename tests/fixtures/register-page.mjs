@@ -50,7 +50,14 @@ export const registerPage = `
     time.onclick=()=>{const range=dates[0]+' 17:30 '+dates[1]+' 21:30';
       times.insertRow().insertCell().textContent=range; history.push(active.cells[0].textContent+' '+range);};
     save.onclick=()=>{active.replaceChildren(); active.insertCell().innerHTML='<div aria-labelledby="clinic-label"><b>已儲存</b></div><input type="search"><div role="treeitem">乙機構(B)</div>'; document.querySelector('section').hidden=true;};
-    preview.onclick=()=>{document.body.innerHTML='<pre></pre><label>覆核備註<input id="review-note"></label><button id="submit-final">送審</button>';
+    preview.onclick=()=>{
+      document.querySelector('#main_form').remove();
+      const prompt=document.createElement('div');
+      prompt.innerHTML='<p>確定要送此筆支援資料？</p><button>確定</button>';
+      document.body.append(prompt);
+      prompt.querySelector('button').onclick=showPreview;
+    };
+    function showPreview(){document.body.innerHTML='<pre></pre><label>覆核備註<input id="review-note"></label><button id="submit-final">送審</button>';
       document.querySelector('#submit-final').onclick=()=>globalThis.fixtureAction?.('submit');
       document.querySelector('pre').textContent=history.join(' | ');};
     </script>`;

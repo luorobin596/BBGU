@@ -48,7 +48,13 @@ export class RegisterLaunchRecords {
     `).run(launchId, groupIndex, caseId);
   }
 
-  recordStop(localId: string, step: "chrome_launch" | "registration",
+  recordWorkflowStop(localId: string, stage?: string) {
+    const step = stage === "核對預覽確認提示" ? "preview_confirmation" :
+      stage === "確認已到達人工預覽" ? "preview_arrival" : "registration";
+    this.recordStop(localId, step, "workflow_stopped");
+  }
+
+  recordStop(localId: string, step: "chrome_launch" | "registration" | "preview_confirmation" | "preview_arrival",
     code: "session_in_use" | "browser_unavailable" | "workflow_stopped") {
     this.db.prepare(`
       INSERT INTO register_launch_stops (localId, step, code)

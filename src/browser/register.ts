@@ -239,8 +239,18 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
   }
   report("進入送審前預覽");
   checkPortal(page);
-  await page.getByRole("button", { name: "請預覽確認內容無誤於下一步驟進行送審" }).click();
+  await page.getByRole("button", { name: "請預覽確認內容無誤於下一步驟進行送審", exact: true }).click();
+  report("核對預覽確認提示");
+  const prompt = page.getByText("確定要送此筆支援資料？", { exact: true }).filter({ visible: true });
+  await prompt.waitFor();
+  checkPortal(page);
+  // Scope the confirmation to the prompt, never the page or a later submission.
+  const panel = prompt.locator("xpath=ancestor::*[not(self::body or self::html) and .//button][1]");
+  const confirm = panel.getByRole("button", { name: "確定", exact: true });
+  if (await confirm.count() !== 1) throw Error("ambiguous_preview_confirmation");
+  await confirm.click();
   report("確認已到達人工預覽");
+  await prompt.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "送審", exact: true }).waitFor();
   checkPortal(page);
   return caseNumber;
