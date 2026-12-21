@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { busyMessage } from "../shared/busy.js";
 import { acceptanceCommand } from "./acceptance.js";
 import { offlineActive } from "../shared/mode.js";
 import { sessionStatus, sharedOperation } from "./shared.js";
@@ -78,6 +79,7 @@ async function runShared(command: "case-query" | "cli-register" | "cancel" | "ch
     console.error("請在專用 Chrome 完成登入與核對。逐組關閉預覽分頁後取得本機識別碼，關頁不代表送件。");
   const result = await sharedOperation(command, input);
   if (!result) return false;
+  if (result.status === "session_busy") console.error(busyMessage);
   notifyQuery(result);
   console.log(JSON.stringify(result));
   if (["session_busy", "needs_verification", "session_recovery_required", "failed"].includes(result.status))

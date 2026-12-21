@@ -132,7 +132,10 @@ export class CaseStore {
     const find = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
       WHERE c.category='register' AND i.source='prefill' AND i.institutionCode=?
       AND i.startAt < ? AND i.endAt > ?
-      AND (c.state <> 'submitted' AND c.caseNumber IS NULL AND coalesce(c.progress,'') <> '已刪除' OR c.state='submitted' AND EXISTS (
+      AND (c.state <> 'submitted' AND coalesce(c.progress,'') NOT IN ('已刪除','申請撤案')
+        AND (c.caseNumber IS NULL OR EXISTS (
+          SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='preview_number'))
+        OR c.state='submitted' AND EXISTS (
         SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='submitted' AND e.id > ?))`);
     return [...new Set(intervals.flatMap(interval =>
       find.all(interval.institutionCode, interval.endAt, interval.startAt, checkedThrough ?? null)
@@ -202,6 +205,25 @@ export class CaseStore {
           time.startDate + "T" + time.startTime === shift.startAt.replace(":", "") &&
           time.endDate + "T" + time.endTime === shift.endAt.replace(":", "")) ? [visit.name] : []);
     } catch { return []; }
+  }
+
+  recordPreview(localId: string, number: string | null) {
+    return this.transaction(() => {
+      const at = this.now().toISOString();
+      const value = number?.trim();
+      const bound = value && this.#db.prepare(`UPDATE cases SET caseNumber=?,state='ready_for_review'
+        WHERE localId=? AND category='register' AND state='prepared' AND caseNumber IS NULL
+        AND NOT EXISTS (SELECT 1 FROM cases WHERE caseNumber=?)`).run(value, localId, value).changes;
+      if (!bound) {
+        const pending = this.#db.prepare(`UPDATE cases SET state='pending_verification'
+          WHERE localId=? AND category='register' AND state='prepared' AND caseNumber IS NULL`).run(localId);
+        if (!pending.changes) throw Error("invalid_transition");
+      }
+      this.recordEvent(localId, "ready_for_review", at);
+      if (bound) this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,'preview_number')").run(localId, at);
+      else this.recordEvent(localId, "pending_verification", at);
+      return Boolean(bound);
+    });
   }
 
   bindPreviewDraft(localId: string, caseNumber: string) {
@@ -326,7 +348,8 @@ export class CaseStore {
     return this.transaction(() => {
       const row = this.#db.prepare(`SELECT c.localId,c.progress FROM cases c
         WHERE c.localId=? AND c.category='register' AND c.state IN ('ready_for_review','pending_verification')
-        AND c.caseNumber IS NULL AND (c.progress IS NULL OR c.progress IN ('未送審','審核中')) AND EXISTS
+        AND (c.caseNumber IS NULL OR EXISTS (SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='preview_number'))
+        AND c.submittedDate IS NULL AND (c.progress IS NULL OR c.progress IN ('未送審','審核中')) AND EXISTS
         (SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='ready_for_review')`).get(caseId);
       if (!row || (row.progress === "審核中" && progress === "未送審")) return { status: "needs_verification" };
       const localId = String(row.localId);

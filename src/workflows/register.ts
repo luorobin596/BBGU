@@ -142,7 +142,7 @@ export type RegistrationResult = {
 
 interface RegistrationActions {
   search: SearchRegistrations;
-  prepare: (visits: Visit[], localId: string) => Promise<void>;
+  prepare: (visits: Visit[], localId: string) => Promise<string | null>;
   recover?: (localId: string) => Promise<"pending_verification" | "submitted">;
   review?: () => Promise<void>;
   report?: (result: RegistrationResult) => void;
@@ -204,9 +204,11 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
       const times = clear.filter(request => request.visit === visit).map(request => request.time);
       return times.length ? [{ ...visit, times }] : [];
     });
+    let numberBound: boolean;
     try {
-      await actions.prepare(remaining, claim.localId);
-      store.mark(claim.localId, "ready_for_review");
+      const caseNumber = await actions.prepare(remaining, claim.localId);
+      numberBound = store.recordPreview(claim.localId, caseNumber);
+      // The browser handoff is independent of the local identity check.
       result.status = "ready_for_review";
       actions.report?.({ ...result });
     } catch {
@@ -219,7 +221,7 @@ export async function runRegistration(store: CaseStore, groups: ConfirmedVisit[]
     if (!actions.review) continue;
     await actions.review().catch(() => {});
     store.mark(claim.localId, "pending_verification", true);
-    result.status = actions.launchId ? "pending_verification"
+    result.status = actions.launchId || !numberBound ? "pending_verification"
       : await actions.recover?.(claim.localId) ?? "pending_verification";
     actions.report?.(result);
   }

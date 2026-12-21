@@ -24,7 +24,7 @@ test("a verified receipt keeps the human edit and the original shift setting", a
     let platformReceipt: VerifiedCase | undefined;
     const [result] = await runRegistration(store, groups, {
       search: async () => ({ complete: true, cases: [] }),
-      prepare: async () => {},
+      prepare: async () => receipt.caseNumber,
       review: async () => { platformReceipt = receipt; },
       recover: localId => reconcileRegistration(store, localId,
         async () => { throw Error("unexpected search"); }, { receipt: platformReceipt }),
@@ -138,7 +138,7 @@ test("a separate SQLite connection checks an in-flight registration and close or
     const finish = Promise.withResolvers<void>();
     const prepare = runRegistration(first, groups, {
       search,
-      prepare: async (_visits, localId) => { entered.resolve(localId); await finish.promise; },
+      prepare: async (_visits, localId) => { entered.resolve(localId); await finish.promise; return null; },
       review: async () => { throw Error("TimeoutError"); },
       recover: id => reconcileRegistration(first, id, search, { markPending: true }),
     });
@@ -185,7 +185,7 @@ test("a completed claim during a concurrent precheck invalidates the older clear
     await checking.promise;
     const [fast] = await runRegistration(first, groups, {
       search: async () => ({ complete: true, cases: [] }),
-      prepare: async () => {},
+      prepare: async () => receipt.caseNumber,
       review: async () => {},
       recover: id => reconcileRegistration(first, id, async () => ({ complete: false, cases: [] }),
         { receipt: { ...receipt, actual: [shifts[2]] } }),

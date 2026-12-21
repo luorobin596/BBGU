@@ -61,7 +61,7 @@ description: >-
 | 缺少 bbgu_register_launch 或啟動失敗 | 停止並回報缺少的工具或狀態碼 |
 | host_unverified | 說明目前正式入口尚未啟用 |
 | 啟動回覆中斷 | 使用核准表單顯示的原本機識別碼呼叫 `bbgu_register_launch_receipt` |
-| session_busy | 請本人先完成原操作，不排隊重試 |
+| session_busy | 直接回覆工具提供的 message，等待本人再次提出操作 |
 | session_recovery_required、needs_verification | 先核對原回執與專用視窗，勿重送 |
 
 ## 6. Resources

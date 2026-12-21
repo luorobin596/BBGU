@@ -59,7 +59,7 @@ description: >-
 | 僅核對刪除前狀態 | 傳 forCancellation: true、category: "register" 與案件 localId、案號或日期 |
 | approved_locked | 告知已核准，無法變更或刪除 |
 | missingDetails、pending_verification、needs_confirmation | 標示待核對，依缺項或選項處理 |
-| session_busy | 請本人先完成原操作，不排隊重試 |
+| session_busy | 直接回覆工具提供的 message，等待本人再次提出操作 |
 | session_recovery_required、needs_verification | 核對原回執與專用視窗，勿重送 |
 | failed | 回報 stage 和 reason，勿解讀為查無案件或自動重送 |
 

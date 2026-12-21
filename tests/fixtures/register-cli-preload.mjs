@@ -60,7 +60,7 @@ chromium.launch = async options => {
     const actions = [];
     await context.exposeBinding("fixtureAction", (_, event) => actions.push(event));
     await context.route("**/*", route => {
-      const pages = new Map([[portalHome, banner], [registerUrl, registerPage], [queryUrl, queryPage]]);
+      const pages = new Map([[portalHome, banner], [registerUrl, registerPage.replace("DEMO-001", "DEMO-" + actions.length)], [queryUrl, queryPage]]);
       const body = pages.get(route.request().url());
       if (body === undefined) return route.abort();
       if (route.request().url() === registerUrl) actions.push("prepare");

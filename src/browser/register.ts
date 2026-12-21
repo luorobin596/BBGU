@@ -224,10 +224,24 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     checkPortal(page);
     await page.getByRole("button", { name: "確定", exact: true }).click();
   }
+  report("讀取登錄案件編號");
+  checkPortal(page);
+  const field = page.locator("#main_form #SUP_ID");
+  let caseNumber: string | null = null;
+  try {
+    await field.waitFor({ state: "visible", timeout: 2000 });
+    if (await field.evaluate(el => el instanceof HTMLInputElement && el.readOnly && el.type === "text",
+      undefined, { timeout: 1500 })) {
+      caseNumber = (await field.inputValue({ timeout: 1500 })).trim() || null;
+    }
+  } catch {
+    // A missing number must not prevent the user from reviewing the application.
+  }
   report("進入送審前預覽");
   checkPortal(page);
   await page.getByRole("button", { name: "請預覽確認內容無誤於下一步驟進行送審" }).click();
   report("確認已到達人工預覽");
-  await page.getByRole("button", { name: "送審" }).waitFor();
-  return "ready_for_review" as const;
+  await page.getByRole("button", { name: "送審", exact: true }).waitFor();
+  checkPortal(page);
+  return caseNumber;
 }

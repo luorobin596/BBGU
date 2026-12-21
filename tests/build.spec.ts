@@ -76,14 +76,14 @@ test("compiled registration CLI validates input before it attempts to open Chrom
   }
 });
 
-test("local query summary preserves row order and masks full case numbers", async () => {
+test("local query summary preserves row order and shows full case numbers", async () => {
   const { querySummaryLines } = await import("../src/cli/query-summary");
   expect(querySummaryLines([
     { caseNumber: "TEST-1234", progress: "已核准", rocSubmittedDate: "1151104" },
     { caseNumber: "123", progress: "未送審", rocSubmittedDate: null },
   ])).toEqual([
-    "第 1 列｜案號 ••••1234｜申請進度 已核准｜送審日期（民國） 1151104",
-    "第 2 列｜案號 ••••｜申請進度 未送審｜送審日期（民國） 空白",
+    "第 1 列｜案號 TEST-1234｜申請進度 已核准｜送審日期（民國） 1151104",
+    "第 2 列｜案號 123｜申請進度 未送審｜送審日期（民國） 空白",
   ]);
 });
 

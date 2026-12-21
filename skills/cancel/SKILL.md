@@ -42,7 +42,7 @@ description: >-
 | deleted | 已核實刪除 |
 | withdrawn | 已查到申請撤案 |
 | needs_confirmation、pending_verification、逾時或中斷 | 停下請本人核對，不能推定成功 |
-| session_busy | 請本人先完成原操作，不排隊重試 |
+| session_busy | 直接回覆工具提供的 message，等待本人再次提出操作 |
 | session_recovery_required、needs_verification | 先核對原回執與專用視窗，勿重送 |
 | not_applied、host_unverified、failed | 停止並回報工具狀態 |
 

@@ -63,7 +63,9 @@ test("the named query requires approval and only accepts the fixed synthetic cas
   });
   expect((await run({ ...demoQuery, caseNumber: "OTHER" }, "accept")).structuredContent?.status).toBe("offline_only");
   expect((await run(demoQuery, "decline")).structuredContent?.status).toBe("not_applied");
-  expect((await run(demoQuery, "accept")).structuredContent?.status).toBe("session_busy");
+  expect((await run(demoQuery, "accept")).structuredContent).toMatchObject({
+    status: "session_busy", message: expect.stringContaining("BBGU 專用瀏覽器目前仍有操作進行中"),
+  });
   expect([approvals, dispatches]).toEqual([2, 1]);
   expect((await callQuery({ elicitInput: async () => ({ action: "accept" }) } as never,
     true, demoQuery, 1, new AbortController().signal, config)).structuredContent?.status).toBe("offline_only");

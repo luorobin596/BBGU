@@ -163,7 +163,7 @@ test("reapplication cannot silently lose an unchanged shift on overlap", async (
     let prepared = false;
     const [result] = await runRegistration(store, [[{ name: "測試機構", code: "DEMO",
       times: ["2027-01-01", "2027-01-02"].map(day => ({ startDate: day, endDate: day, startTime: "0900", endTime: "1200" })) }]], {
-      requireAll: true, prepare: async () => { prepared = true; },
+      requireAll: true, prepare: async () => { prepared = true; return null; },
       search: async () => ({ complete: true, cases: [{ ...selection, progress: "已核准", submittedDate: "2026-12-01", actual: [intervals[0]] }] }),
     });
     expect(result.duplicates).toEqual([intervals[0]]);

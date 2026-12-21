@@ -90,7 +90,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
           reviewPage.setDefaultTimeout(15_000);
           report("準備單筆登錄至預覽");
           await open(reviewPage, "register", reportLogin);
-          await prepareRegister(reviewPage, visits, next => { step = next; });
+          return await prepareRegister(reviewPage, visits, next => { step = next; });
         } catch (error) {
           interrupted = true;
           failed(error, step);

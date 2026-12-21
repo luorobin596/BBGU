@@ -26,6 +26,7 @@ export async function reconcileRegistration(store: CaseStore, localId: string, s
   const draft = store.read(localId);
   if (!draft || draft.category !== "register") throw Error("unknown_registration");
   if (draft.state === "submitted") return "submitted" as const;
+  const caseNumber = draft.caseNumber ?? options.caseNumber;
   const progress = submittedRegistrationProgress;
   const submittedAfter = taipeiDay.format(new Date(draft.createdAt));
   const submitted = (record: RegistrationCase) =>
@@ -35,12 +36,12 @@ export async function reconcileRegistration(store: CaseStore, localId: string, s
     if (options.receipt?.category === "register" && submitted(options.receipt)) {
       verified = options.receipt;
     } else {
-      const query = options.caseNumber ? { caseNumber: options.caseNumber, progress } : shiftSearch(draft.prefill, progress);
+      const query = caseNumber ? { caseNumber, progress } : shiftSearch(draft.prefill, progress);
       if (query) {
         const result = await search(query);
         // A summary without actual times prevents ruling out a second matching case.
-        const candidates = result.cases.filter(record => submitted(record) && (options.caseNumber
-          ? record.caseNumber === options.caseNumber
+        const candidates = result.cases.filter(record => submitted(record) && (caseNumber
+          ? record.caseNumber === caseNumber
           : !record.actual?.length || sameShifts(record.actual, draft.prefill)));
         if (result.complete && candidates.length === 1) verified = candidates[0];
       }

@@ -1,4 +1,5 @@
 export const registerPage = `
+    <div id="main_form"><input type="text" readonly id="SUP_ID" value="  DEMO-001  "></div>
     <button>單筆申請</button><select id="srv_city"><option value="01">臺北市</option></select>
     <select id="srv_city_zip3code"><option value="100">中正區</option></select>
     <div><select id="filter"><option value="1">醫事</option><option value="2">非醫事</option></select>

@@ -20,3 +20,12 @@
 - shared-ipc 在一般沙箱兩個程序均 unavailable。本人權限虛構環境通過 1 項，含納管請求跨程序傳遞。此結果不代替一般權限隔離證據。
 - 本人回報專案外三項指令退出碼均為 0。一般權限未提權，未呼叫 MCP 或開啟瀏覽器。4,420 項 denied、4 項 absent，allowed 與 unknown 均為 0。CLI 回報 disabled / denied。置換、移除、改名及 clientProof 共 13 項均 denied。與專案內一致。隔離目錄已用專用腳本清理。
 - 最終判定：先前待查項目已完成本次限定補驗。現行 Skill 仍要求本人確認及具名工具核准。保留未變動部分的歷史證據。只適用於 macOS 26.7.3、Node 24.22.1、Codex 桌面本機 Ask for approval 與本次記錄的精確封裝及環境。原環境摘要無法定位歷史差異，本次依實測權限判定。啟用時仍須本人核實宿主模式。未重跑正式站操作，4.3 另驗。
+
+## fb3a0cb 本人核實納管局部補驗
+
+以最近通過的 a6dc9e77 封裝逐檔清單比對 23e193e7。兩版環境摘要相同，沿用宿主內外隔離、通訊、復原及留存證據。共用核心與通訊協定無異動。更新前硬連結數量自行降至零，成因未確定。市集 13 個 Hono 檔案內容相同，權限由 0600 還原為與已驗收依賴一致的 0644。重新比對市集與安裝內容及權限差異為零，安裝版程式與 Skill 符合專案建置。
+
+- 一般權限 W_OK 共 4,421 項 denied，allowed、unknown 皆零，共用目錄 4 項 absent。session-access-check 為 disabled / denied。
+- 建置後執行 Playwright 的 session-adoption、query、query-output、query-session、shared-session、register、session-management、session-access，共 59 項通過。涵蓋 SQLite 草稿新增與選定綁定、重複採納、過期與拒絕、來源讀回、衝突及一致升級。
+- 另以編譯版及虛構 SQLite 驗證取消、逾時、中止、查詢取代、跨連線共五種情境，皆無寫入。使用頁面替身驗證缺表、正常明細、多表、混合缺欄及起訖倒置五種情境，後三項均停止。
+- 核對移除流程對本人來源禁用草稿替代，須核對平台全案時段。申請時段仍須最終核准，查詢 Skill 區分預填及實際時段。限本次精確摘要及原宿主配置。正式站納管及 4.3 接續另驗，未自動啟用。
