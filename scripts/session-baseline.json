@@ -105,6 +105,13 @@
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#fb3a0cb-本人核實納管局部補驗"
+    },
+    {
+      "build": "7cd443b3b69317dd520e077affbe821e57410194ac8874a4b9c4702e30798bbb",
+      "payload": "05227791b2be412f4901fbe99d22c3657ca7c2c2be6af52e03b6fdf767e25ddc",
+      "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#f0ee128-預覽取號局部補驗"
     }
   ]
 }
