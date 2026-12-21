@@ -6,6 +6,8 @@
 
 ## What Changes
 
+- 本人已在平台自行刪除未送審案件時，可經核對及獨立核准補記本機結果，保留歷史並解除原案的防重限制。
+
 本功能提供獨立的 `cancel` Skill 與對應的 Playwright 工作流，由受控 MCP 工具串接；本機 CLI 共用該工作流。
 
 ## Capabilities
