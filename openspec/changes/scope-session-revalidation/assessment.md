@@ -69,3 +69,13 @@
 - 一般權限 4,425 項 denied，allowed 與 unknown 均為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。限此次完整摘要。S3 自然語言工具選擇待人工驗收，第二階段候選資料揭露另驗。
 
 啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
+
+## 4cbf84f 原案定位局部補驗
+
+合併 b4910c0。更新前 ba4aceed、封裝 23a5ed71 已驗證且啟用，CLI 閒置。更新後 f4f35bd0、封裝 5f21da58。硬連結歸零後將市集 13 個 Hono 程式檔由 0600 還原至 0644。市集及安裝的內容、類型及權限一致，程式及 Skill 符合建置。
+
+- 宿主摘要 0f8e449e 未變。七項差異限定位 MCP、原案進度檢查、共用摘要及查詢流程、建置綁定、Change 與 Cancel 指引。沿用原宿主隔離、共用協定、通訊授權、依賴、瀏覽器生命週期及復原證據。
+- 合併後三個 change 嚴格驗證通過，完整測試 183 通過、3 略過。直接用安裝模組與暫存 SQLite 驗證未驗證宿主拒絕、多筆候選限識別碼、案號、進度與機構時段、單筆重新定位。變更和註銷遇已核准或進度未明停止，拒絕核准不分派，已移除的原案再次註銷停止。
+- 一般權限 4,426 項 denied，allowed 與 unknown 均為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。僅適用本次完整摘要。S3 暫緩，S4、S5 正式站人工驗收另記。
+
+恢復共用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。

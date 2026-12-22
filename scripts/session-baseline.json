@@ -133,6 +133,13 @@
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#6ee4dbb-案件查詢局部補驗"
+    },
+    {
+      "build": "f4f35bd0c466351c6dd1838644e043b06b2cc3af30d4eb0c744ffb4784bd1843",
+      "payload": "5f21da58de92e748173231da36a556cbffd1e4bf4d1de8b121695bc4e03c97cf",
+      "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#4cbf84f-原案定位局部補驗"
     }
   ]
 }
