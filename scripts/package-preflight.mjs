@@ -22,6 +22,7 @@ export async function stagePackagePayload(destination, source = root) {
     ...["package.json", "package-lock.json",
       ...skills.map(skill => join("skills", skill, "SKILL.md")),
       "skills/references/institution-resolution.md",
+      "skills/references/session-busy.md",
       "skills/register/references/institution-settings.md",
       ...outputs.map(file => join("dist", file))].map(file => [file, file]),
   ];

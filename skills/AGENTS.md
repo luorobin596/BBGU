@@ -7,6 +7,8 @@
 
 ## On-Demand Resources
 
+- 四個流程收到 session_busy 時依[共用忙碌提示](references/session-busy.md)回覆。
+
 - 四個流程遇到機構名稱、簡稱或地址時，先讀[支援機構查找與確認](references/institution-resolution.md)。
 - 登錄需要查詢或保存設定時，讀[機構與班別設定](register/references/institution-settings.md)。
 

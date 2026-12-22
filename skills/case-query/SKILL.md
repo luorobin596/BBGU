@@ -38,6 +38,10 @@ description: >-
 
 指定案件現況缺案號時，停下等本人補充，不得省略 intent 繞過核對。
 
+### Manual Deletion Check
+
+本人表示已在平台刪除時，先用 `bbgu_case_query` 傳 register、原案號或已定位的 localId、intent=status，不限進度。收到 manual_deletion_check，列出案號及每個機構代碼與起訖，說明各進度都查無，詢問「您是否已自行在政府平台刪除這筆未送審案件？」並等候本人明確回覆。確認後依 [Cancel 的本機補記流程](../cancel/SKILL.md#manual-deletion)辦理。查無證據不足時說明缺項，保留本機原案。
+
 ### Add Confirmed Platform Cases to Local Records
 
 1. 有案號且有 candidateId 的候選，即使缺明細也要詢問是否為要管理的案件。本人選定後依第 6 節確認機構，再取得全案起訖。選定案件、確認機構、補充時間均不能代替最終納管同意。
@@ -59,7 +63,7 @@ description: >-
 | 僅核對刪除前狀態 | 傳 forCancellation: true、category: "register" 與案件 localId、案號或日期 |
 | approved_locked | 告知已核准，無法變更或刪除 |
 | missingDetails、pending_verification、needs_confirmation | 標示待核對，依缺項或選項處理 |
-| session_busy | 直接回覆工具提供的 message，等待本人再次提出操作 |
+| session_busy | 讀取並依[共用忙碌提示](../references/session-busy.md)回覆，含 message 缺漏時的固定範本 |
 | session_recovery_required、needs_verification | 核對原回執與專用視窗，勿重送 |
 | failed | 回報 stage 和 reason，勿解讀為查無案件或自動重送 |
 

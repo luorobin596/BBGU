@@ -1,3 +1,5 @@
+import { manualInput } from "../../workflows/manual-deletion.js";
+import { confirmManualDeletion } from "./manual-deletion.js";
 import { sharedOperation } from "../../cli/shared.js";
 import { queryConnection } from "../query-connection.js";
 import { fork } from "node:child_process";
@@ -10,18 +12,19 @@ import { CaseStore } from "../../records/store.js";
 import { toolResult } from "../tool-result.js";
 import { checkKnownInstitutions } from "../../workflows/institution-resolution.js";
 
+const cancelToolInput = cancelInput.extend({ manualDeletionId: z.uuid().optional(), confirmedManualDeletion: z.literal(true).optional() });
 const lookup = cancelInput.omit({ progress: true });
 const receipt = z.strictObject({ requestId: z.uuid() });
 const schema = (input: z.ZodObject) => z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" };
 export const removalTools = [
   { name: "bbgu_removal_lookup", description: "僅查本機待處理案件的識別碼及進度，不開啟網頁。", inputSchema: schema(lookup) },
-  { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。", inputSchema: schema(cancelInput) },
+  { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。本人確認已自行刪除後，只傳 caseNumber、manualDeletionId、confirmedManualDeletion=true，另行核准本機補記。", inputSchema: schema(cancelToolInput) },
   { name: "bbgu_change", description: "新機構名稱先公開查找並請本人確認全名、縣市、行政區與代碼。核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
   { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。", inputSchema: schema(receipt) },
 ];
 
 export async function callRemoval(server: Server, enabled: boolean, name: string, args: unknown,
-  callId: RequestId, signal: AbortSignal) {
+  callId: RequestId, signal: AbortSignal, open = () => new CaseStore()) {
   if (!enabled) return toolResult({ status: "host_unverified" }, true);
   if (name === "bbgu_removal_lookup") {
     const parsed = lookup.safeParse(args);
@@ -29,7 +32,7 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
     try { parseRemoval("cancel", parsed.data); }
     catch { return toolResult({ status: "invalid_input" }, true); }
     try {
-      const store = new CaseStore();
+      const store = open();
       try {
         const matches = store.matchingRegistrations(parsed.data);
         if (matches.length !== 1) return toolResult({ status: matches.length ? "needs_confirmation" : "not_found" });
@@ -43,9 +46,15 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
     const parsed = receipt.safeParse(args);
     if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
     try {
-      const store = new CaseStore();
+      const store = open();
       try { return toolResult(store.removalResult(parsed.data.requestId)); } finally { store.close(); }
     } catch { return toolResult({ status: "failed" }, true); }
+  }
+  if (name === "bbgu_cancel" && args && typeof args === "object" &&
+      ("manualDeletionId" in args || "confirmedManualDeletion" in args)) {
+    const manual = manualInput.safeParse(args);
+    if (!manual.success) return toolResult({ status: "invalid_input" }, true);
+    return confirmManualDeletion(server, manual.data, callId, signal, open);
   }
   const command = name === "bbgu_change" ? "change" : "cancel";
   let input;
@@ -53,7 +62,7 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
   if (command === "change") {
     let store: CaseStore | undefined;
     try {
-      store = new CaseStore();
+      store = open();
       checkKnownInstitutions(store, [...(input.changes ?? []).map(change => change.replacement), ...(input.institutions ?? [])]);
     } catch (error) {
       return toolResult({ status: error instanceof Error && error.message === "institution_conflict" ? "institution_conflict" : "failed" }, true);

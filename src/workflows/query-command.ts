@@ -90,6 +90,13 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       record.category === "register" && record.progress === row.progress) ? [summary(record)] : [];
     return { status: target.status === "located" ? (cases.length ? "ok" : "needs_confirmation") : target.status, cases };
   }
+  if (request.category === "register" && request.caseNumber && !request.intent && !forceRefresh &&
+      !progress && !localId && !request.dates && !request.institutionCode && !request.institutionName &&
+      !request.practitionerId && !request.practitionerName) {
+    const history = store.findByNumber(request.caseNumber);
+    if (history?.category === "register" && history.progress === "已刪除")
+      return { status: "ok", cases: [summary(history)] };
+  }
   const matches = localMatches(store, request);
   if (!localId && !request.caseNumber && matches.length && !request.intent && !progress)
     return { status: "needs_confirmation", cases: matches.map(summary), choices: ["status", "discover"] };
@@ -127,8 +134,13 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     }
   }
   if (!query.caseNumber && !query.dates && local) query.dates = shiftSearch(local.prefill)?.dates;
+  // A filtered zero count is never proof of absence. Use the exact draft number alone.
+  const draft = !progress && request.category === "register" && local?.caseNumber &&
+    local.progress === "未送審" && !local.submittedDate && (intent === "status" || !intent) &&
+    !query.dates && !query.institutionCode && !query.practitionerId && !query.practitionerName
+    ? store.deletionCandidate(local.localId, local.caseNumber) : undefined;
   const review = !progress && local?.progress === "審核中";
-  const requested = progress ?? (intent === "discover" || intent === "status" || intent === "adopt" ?
+  const requested = progress ?? (draft || intent === "discover" || intent === "status" || intent === "adopt" ?
     ["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"] : review ? ["審核中", "已核准"] :
     local?.progress === "未送審" || local?.progress === "已核准" ? [local.progress] : active);
   const others = requested.filter(s => s !== "未送審");
@@ -241,6 +253,12 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     const saved = store.read(local.localId)!;
     if (saved.caseNumber === row.caseNumber && saved.progress === row.progress)
       results.set(saved.localId, summary(saved));
+  }
+  if (draft && listComplete && complete && !seen.size) {
+    const current = store.deletionCandidate(draft.localId, draft.caseNumber);
+    if (current && current.revision === draft.revision && current.lastCheckedAt === draft.lastCheckedAt &&
+        sameIntervals(current.intervals, draft.intervals))
+      return { status: "manual_deletion_check" as const, cases: [], draft };
   }
   const hasExternal = [...results.values()].some(row => row.verification === "candidate");
   return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",

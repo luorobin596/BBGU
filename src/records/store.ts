@@ -19,6 +19,10 @@ export interface Interval {
   endAt: string;
 }
 
+export type MissingDraft = {
+  localId: string; caseNumber: string; intervals: Interval[]; revision: number; lastCheckedAt: string | null;
+};
+
 export interface VerifiedCase {
   caseNumber: string;
   category: Category;
@@ -323,6 +327,37 @@ export class CaseStore {
   removalResult(requestId: string) {
     const row = this.#db.prepare("SELECT status,launchId FROM removal_requests WHERE requestId=?").get(requestId);
     return row ? { status: String(row.status), launchId: row.launchId ?? undefined } : { status: "not_found" };
+  }
+
+  // Read the same identity and all prefilled shifts before the search and again under the write lock.
+  private draftSnapshot(localId: string, caseNumber: string): MissingDraft | undefined {
+    const row = this.#db.prepare(`SELECT lastCheckedAt, (SELECT max(id) FROM events WHERE localId=c.localId) AS revision
+      FROM cases c WHERE localId=? AND category='register' AND caseNumber=? AND progress='未送審'
+      AND submittedDate IS NULL AND state!='submitted'`).get(localId, caseNumber);
+    if (!row?.revision) return;
+    const intervals = this.#db.prepare(`SELECT institutionCode,startAt,endAt FROM intervals
+      WHERE localId=? AND source='prefill' ORDER BY startAt,endAt,institutionCode`).all(localId) as unknown as Interval[];
+    if (intervals.length) return { localId, caseNumber, revision: Number(row.revision), lastCheckedAt: row.lastCheckedAt as string | null, intervals };
+  }
+
+  deletionCandidate(localId: string, caseNumber: string) {
+    return this.transaction(() => this.draftSnapshot(localId, caseNumber), "BEGIN");
+  }
+
+  recordManualDeletion(expected: MissingDraft) {
+    return this.transaction(() => {
+      const { localId, caseNumber } = expected;
+      const current = this.draftSnapshot(localId, caseNumber);
+      if (!current || current.revision !== expected.revision || current.lastCheckedAt !== expected.lastCheckedAt ||
+          !sameIntervals(current.intervals, expected.intervals))
+        throw Error("case_identity_conflict");
+      const at = this.now().toISOString();
+      this.#db.prepare("UPDATE cases SET progress='已刪除',lastCheckedAt=? WHERE localId=?").run(at, localId);
+      this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,'manual:已刪除')").run(localId, at);
+      const saved = this.#db.prepare("SELECT caseNumber,progress FROM cases WHERE localId=?").get(localId);
+      if (saved?.caseNumber !== caseNumber || saved.progress !== "已刪除") throw Error("case_identity_conflict");
+      return { status: "manual_deletion_recorded", caseNumber, progress: saved.progress, intervals: current.intervals };
+    });
   }
 
   recordRemoval(localId: string, caseNumber: string, expected: "審核中" | "未送審") {

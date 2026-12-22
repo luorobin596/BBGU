@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { missingReply } from "../workflows/manual-deletion.js";
 import { busyMessage } from "../shared/busy.js";
 import { acceptanceCommand } from "./acceptance.js";
 import { offlineActive } from "../shared/mode.js";
@@ -74,14 +75,35 @@ function notifyQuery(result: object) {
   if (process.connected) process.send?.(result, () => {});
 }
 
-async function runShared(command: "case-query" | "cli-register" | "cancel" | "change", input: unknown) {
+type Terminal = ReturnType<typeof createInterface>;
+async function offerManualDeletion(result: unknown, active?: Terminal) {
+  const parsed = missingReply.safeParse(result);
+  if (!parsed.success || process.send) return;
+  const { draft } = parsed.data;
+  console.log("平台各進度均查無案件 " + draft.caseNumber + "。本機仍為未送審。");
+  if (!process.stdin.isTTY || !process.stderr.isTTY) return;
+  const terminal = active ?? createInterface({ input: process.stdin, output: process.stderr });
+  const signal = AbortSignal.timeout(55_000);
+  try {
+    if (await terminal.question("您已自行在平台刪除此案嗎？輸入「是」確認：", { signal }) !== "是") return;
+    for (const i of draft.intervals) console.error(i.institutionCode, i.startAt, i.endAt);
+    if (await terminal.question("僅補記本機已刪除並解除此案防重。輸入原案號核准：", { signal }) !== draft.caseNumber || signal.aborted) return;
+    const store = new CaseStore();
+    try { console.log(JSON.stringify(store.recordManualDeletion(draft))); }
+    finally { store.close(); }
+  } catch { console.error("未完成本機補記，請重新核對原案。"); }
+  finally { if (!active) terminal.close(); }
+}
+
+async function runShared(command: "case-query" | "cli-register" | "cancel" | "change", input: unknown, active?: Terminal) {
   if (command === "cli-register" && installedEndpoint())
     console.error("請在專用 Chrome 完成登入與核對。逐組關閉預覽分頁後取得本機識別碼，關頁不代表送件。");
   const result = await sharedOperation(command, input);
   if (!result) return false;
   if (result.status === "session_busy") console.error(busyMessage);
   notifyQuery(result);
-  console.log(JSON.stringify(result));
+  if (result.status === "manual_deletion_check") await offerManualDeletion(result, active);
+  else console.log(JSON.stringify(result));
   if (["session_busy", "needs_verification", "session_recovery_required", "failed"].includes(result.status))
     process.exitCode = 1;
   return true;
@@ -201,12 +223,13 @@ async function main() {
     registration = { input: parseRegistration(payload) };
   } else if (positionals.length === 1 && positionals[0] === "case-query" && values.input) {
     const session = new QuerySession();
-    const query = async (path: string) => {
+    const query = async (path: string, active?: Terminal) => {
       const input = await readInput(path);
       const filter = { ...input, forceRefresh: values["force-refresh"] || input.forceRefresh };
-      if (await runShared("case-query", filter)) return;
+      if (await runShared("case-query", filter, active)) return;
       const result = await session.query(filter);
       notifyQuery(result);
+      if (result.status === "manual_deletion_check") return offerManualDeletion(result, active);
       if ("stage" in result) {
         console.error(`查詢停止於「${result.stage}」，原因為「${result.reason}」。`);
         process.exitCode = 1;
@@ -235,7 +258,7 @@ async function main() {
             const match = /^(case-query|register|cancel|change)\s+(.+)$/.exec(line.trim());
             if (!match) { console.error("請輸入操作及檔案路徑。"); continue; }
             const [, command, path] = match;
-            if (command === "case-query") await query(path);
+            if (command === "case-query") await query(path, lines);
             else {
               const action = command as "register" | "cancel" | "change";
               const payload = await readInput(path);

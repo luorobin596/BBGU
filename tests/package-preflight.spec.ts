@@ -6,6 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, test } from "@playwright/test";
 import { stagePackagePayload } from "../scripts/package-preflight.mjs";
+import { busyMessage } from "../src/shared/busy";
 import { CaseStore } from "../src/records/store";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
@@ -14,6 +15,9 @@ test("packaged skills expose four workflows with working shared and local refere
   const payload = info.outputPath("payload");
   await mkdir(info.outputDir, { recursive: true });
   await stagePackagePayload(payload);
+  const template = await readFile(join(payload, "skills/references/session-busy.md"), "utf8");
+  expect(template.split("\n").filter(line => line.startsWith("> ")).map(line => line.slice(2)).join("\n\n")).toBe(busyMessage);
+  expect(template).toContain("缺少、為 null 或空白");
   const names = ["cancel", "case-query", "change", "register"];
   const entries = await readdir(join(payload, "skills"), { recursive: true });
   expect(entries.filter(path => path.endsWith("SKILL.md")).sort())
@@ -31,7 +35,8 @@ test("packaged skills expose four workflows with working shared and local refere
     expect(body).not.toMatch(/^#+ .*\p{Script=Han}/mu);
     expect(body.match(/^## .+$/gm)).toEqual(sections.map((title, i) => `## ${i + 1}. ${title}`));
     const links = [...body.matchAll(/\]\(([^)]+\.md)\)/g)].map(match => join(folder, match[1]));
-    const expected = [join("skills", "references", "institution-resolution.md")];
+    expect(body).toMatch(/session_busy.*references\/session-busy\.md/);
+    const expected = [join("skills", "references", "institution-resolution.md"), join("skills", "references", "session-busy.md")];
     if (name === "register") expected.push(join(folder, "references", "institution-settings.md"));
     expect(links.sort()).toEqual(expected.sort());
     for (const path of links) {

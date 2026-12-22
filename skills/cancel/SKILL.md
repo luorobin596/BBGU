@@ -1,7 +1,7 @@
 ---
 name: cancel
 description: >-
-  使用者希望刪除未送審的整筆報備支援申請，或撤回審核中的整筆申請時使用。
+  使用者希望刪除未送審的整筆報備支援申請，撤回審核中的整筆申請，或補記本人已在平台刪除的未送審案件時使用。
 ---
 
 # Delete a Draft or Request Withdrawal
@@ -24,6 +24,16 @@ description: >-
 
 ## 4. Workflow
 
+### Manual Deletion
+
+本人已自行在平台刪除時，走本機補記流程，結束後即停止。
+
+1. 尚未收到 manual_deletion_check 時，依 [Case Query 的查無核對](../case-query/SKILL.md#manual-deletion-check)查證並詢問本人。缺案號、查詢未完整或仍有平台紀錄時保留原案。
+2. 本人明確確認已自行刪除後，僅以原 caseNumber、manualDeletionId、confirmedManualDeletion=true 呼叫 `bbgu_cancel`，請本人另行核准本機補記。識別碼僅供工具使用，同一連線十分鐘內有效，新查詢會使舊證據失效。
+3. 僅 manual_deletion_recorded 時回覆案號、已刪除及原案歷史已保留。拒絕或中斷即停止，needs_verification 時先詢問是否重新核對。重新登錄另依本人要求正常查重。
+
+### Portal Removal
+
 1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
 2. 呼叫 `bbgu_removal_lookup` 只查本機。依第 5 節定位原案，遇到多筆或條件不明先請本人補充。
 3. 說明原案全部時段都會被移除。取得本人確認要移除整案後，呼叫 `bbgu_cancel` 並傳入原案條件。
@@ -42,7 +52,7 @@ description: >-
 | deleted | 已核實刪除 |
 | withdrawn | 已查到申請撤案 |
 | needs_confirmation、pending_verification、逾時或中斷 | 停下請本人核對，不能推定成功 |
-| session_busy | 直接回覆工具提供的 message，等待本人再次提出操作 |
+| session_busy | 讀取並依[共用忙碌提示](../references/session-busy.md)回覆，含 message 缺漏時的固定範本 |
 | session_recovery_required、needs_verification | 先核對原回執與專用視窗，勿重送 |
 | not_applied、host_unverified、failed | 停止並回報工具狀態 |
 

@@ -1,3 +1,5 @@
+import { missingReply } from "../../workflows/manual-deletion.js";
+import { startDeletionCheck } from "./manual-deletion.js";
 import { beginSearch, confirmAdoption } from "./adoption.js";
 import { demoInput } from "../../shared/acceptance.js";
 import type { Endpoint } from "../../shared/transport.js";
@@ -24,7 +26,7 @@ const input = z.strictObject({
   institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
 });
-const reply = z.union([queryFailure, z.strictObject({
+const reply = z.union([queryFailure, missingReply, z.strictObject({
   status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
   incompleteList: z.boolean().optional(), missingDetails: z.number().int().positive().optional(),
   choices: z.array(z.enum(["status", "discover"])).optional(),
@@ -32,7 +34,7 @@ const reply = z.union([queryFailure, z.strictObject({
     detailSource: z.enum(["local","user","platform"]).optional(), institutionNames: z.array(field.nullable()).optional(),
     portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。收到 manual_deletion_check 時，列出案號及全案時段，詢問本人是否已在平台自行刪除，等待本人確認。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;
@@ -62,6 +64,7 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
       adoptIntervals: query.adoptIntervals }, callId, signal);
   }
   const remember = beginSearch(server);
+  const offerDeletion = startDeletionCheck(server);
   try {
     const approval = await server.elicitInput({ mode: "form",
       message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
@@ -88,6 +91,12 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
     if (!data.success) return queryError({ status: "failed", stage: "接收查詢結果", reason: "回覆格式不符" });
     const result = data.data;
     if (result.status === "failed") return queryError(result);
+    if (result.status === "manual_deletion_check") {
+      if (signal.aborted || query.category !== "register" || query.forCancellation || query.progress ||
+          (query.caseNumber && query.caseNumber !== result.draft.caseNumber) ||
+          (query.localId && query.localId !== result.draft.localId)) return toolResult({ status: "needs_verification" }, true);
+      return offerDeletion(result.draft);
+    }
     const response = toolResult(result.source === "portal" && query.category === "register" &&
       !query.forCancellation && !result.incompleteList ? { ...result, cases: result.cases.map(remember) } : result);
     if (shared?.source === "portal" || queryConnection(server).reusable) response.content.push({ type: "text",
