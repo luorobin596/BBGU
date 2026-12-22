@@ -107,7 +107,16 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
       const holdPopup = (popup: import("playwright").Page) => managed?.confirm(popup);
       if (managed) page.on("popup", holdPopup);
       try {
-        await services.handoffRemoval(page, plan);
+        const names = plan.affected.map(shift => {
+          const matches = new Set(store.previewNames(original.localId, shift));
+          const index = known?.actual.length ? known.actual.findIndex(item => sameShift(item, shift))
+            : known?.prefill.findIndex(item => sameShift(item, shift));
+          const saved = index !== undefined && known?.institutionNames?.[index];
+          if (saved) matches.add(saved);
+          if (matches.size > 1) return null;
+          return [...matches][0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
+        });
+        await services.handoffRemoval(page, plan, names);
         report("ready_for_review");
         if (!await services.waitForRemoval(page)) return;
       } finally {

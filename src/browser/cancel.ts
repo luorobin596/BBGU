@@ -5,7 +5,7 @@ import type { CancellationPlan } from "../workflows/cancel.js";
 
 const emptyMessage = "您輸入的條件範圍查無資料，請重新輸入";
 
-export async function handoffRemoval(page: Page, plan: CancellationPlan) {
+export async function handoffRemoval(page: Page, plan: CancellationPlan, names: readonly (string | null)[] = []) {
   checkPortal(page);
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號", exact: true }) });
   const row = table.getByRole("row").filter({
@@ -22,16 +22,25 @@ export async function handoffRemoval(page: Page, plan: CancellationPlan) {
   };
   await verifySelection();
   const summary = await page.context().newPage();
-  await summary.evaluate(({ number, intervals }) => {
+  await summary.evaluate(({ number, intervals, names }) => {
     document.title = "BBGU 全案時段";
     const heading = document.createElement("h2");
     heading.textContent = "請先核對全案時段，再回到平台分頁親自確認";
-    const detail = document.createElement("pre");
-    detail.style.cssText = "font: 18px/1.8 system-ui; white-space: pre-wrap";
-    detail.textContent = ["案件編號 " + number, ...intervals.map(item =>
-      [item.institutionCode, item.startAt, "至", item.endAt].join(" "))].join("\n");
-    document.body.append(heading, detail);
-  }, { number: plan.original.caseNumber, intervals: plan.affected });
+    document.body.style.cssText = "font: 18px/1.6 system-ui; max-width: 48rem; margin: 2rem auto; padding: 0 1rem";
+    const detail = document.createElement("p");
+    detail.textContent = "案件編號：" + number + "（共 " + intervals.length + " 個時段）";
+    const list = document.createElement("ol");
+    intervals.forEach(({ institutionCode, startAt, endAt }, index) => {
+      const item = document.createElement("li");
+      item.style.marginBottom = "1rem";
+      const institution = document.createElement("strong");
+      institution.textContent = (names[index]?.trim() || "機構名稱待核對") + "（" + institutionCode + "）";
+      const end = startAt.slice(0, 10) === endAt.slice(0, 10) ? endAt.slice(11) : endAt.replace("T", " ");
+      item.append(institution, document.createElement("br"), "支援時間：" + startAt.replace("T", " ") + " 至 " + end);
+      list.append(item);
+    });
+    document.body.append(heading, detail, list);
+  }, { number: plan.original.caseNumber, intervals: plan.affected, names });
   checkPortal(page);
   await verifySelection();
   if (plan.action === "delete") {
