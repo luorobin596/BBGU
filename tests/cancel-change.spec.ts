@@ -144,7 +144,7 @@ test("deleted drafts are excluded from future selection and receipts survive reo
   } finally { reopened.close(); }
 });
 
-test("MCP and CLI reject malformed changes and never launch when declined", async () => {
+test("MCP and CLI reject malformed changes and never launch when declined", async ({}, info) => {
   const input = { ...selection, progress: "未送審", changes: [{ original: intervals[0],
     replacement: { code: "DEMO", name: "測試機構", times: [
       { startDate: "2027-01-01", endDate: "2027-01-01", startTime: "1000", endTime: "1300" }] } }] };
@@ -153,7 +153,8 @@ test("MCP and CLI reject malformed changes and never launch when declined", asyn
   expect(() => parseRemoval("cancel", input)).toThrow();
   expect(removalTools.map(tool => tool.name)).toContain("bbgu_change");
   const server = { elicitInput: async () => ({ action: "decline" }) };
-  const reply = await callRemoval(server as never, true, "bbgu_change", input, 1, new AbortController().signal);
+  const reply = await callRemoval(server as never, true, "bbgu_change", input, 1, new AbortController().signal,
+    () => new CaseStore(info.outputPath("cases.sqlite")));
   expect(JSON.stringify(reply)).toContain("not_applied");
 });
 
@@ -171,10 +172,13 @@ test("reapplication cannot silently lose an unchanged shift on overlap", async (
   } finally { store.close(); }
 });
 
-test("CLI change keeps one context from lookup to reapplication and maps the report to the new group", async ({}, info) => {
+for (const source of ["native", "user", "platform"] as const)
+test("CLI change keeps one context and re-registers only after verified removal: " + source, async ({}, info) => {
   const file = info.outputPath("cases.sqlite");
   const store = new CaseStore(file);
-  const localId = store.syncDraft({ category: "register", ...selection }, intervals);
+  const localId = source === "native" ? store.syncDraft({ category: "register", ...selection }, intervals)
+    : store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals,
+      intervals.map(() => "測試機構"), source);
   store.close();
   let sessions = 0;
   let confirmed = false;
@@ -191,8 +195,15 @@ test("CLI change keeps one context from lookup to reapplication and maps the rep
       createPortalNavigator: () => open,
       inspectQueryPage: async () => confirmed ? { total: 0, cases: [] } :
         { total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] },
-      readSupportIntervals: async () => { throw Error("unexpected detail"); },
-      handoffRemoval: async (_, plan) => { expect(plan.action).toBe("delete"); },
+      readSupportIntervals: async () => [],
+      handoffRemoval: async (_, plan, names, label) => {
+        expect(plan.action).toBe("delete");
+        expect(plan.affected).toEqual(intervals);
+        if (source === "user") {
+          expect(label).toBe("本人核實");
+          expect(names).toEqual(intervals.map(() => "測試機構"));
+        }
+      },
       waitForRemoval: async () => { confirmed = true; return true; },
       runRegisterCommand: async (session, records, command, _report, _failed, publish, launch, navigator) => {
         expect(session).toBe(context);

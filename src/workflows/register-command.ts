@@ -45,7 +45,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
         step = "開啟案件查詢";
         await open(control, "case-query", reportLogin);
         const result = await inspectQueryPage(control, filter, next => { step = next; });
-        return registrationListEvidence(store, result, launch?.requireAll ? "reconcile" : purpose);
+        return registrationListEvidence(store, result, launch?.requireAll && purpose === "preflight" ? "reapply" : purpose);
       } catch (error) {
         if (error instanceof Error && ["portal_login_required", "portal_menu_unavailable", "unexpected_origin"].includes(error.message))
           interrupted = true;

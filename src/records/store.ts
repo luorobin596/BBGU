@@ -9,6 +9,7 @@ import { schema } from "./schema.js";
 import { SettingsRecords } from "./settings.js";
 import { RegisterLaunchRecords } from "./register-launches.js";
 
+export type RemovalReason = "portal_details_unreadable" | "portal_details_mismatch" | "missing_confirmed_intervals";
 export type Category = "register" | "change" | "cancel";
 type State = "prepared" | "ready_for_review" | "pending_verification" | "submitted";
 
@@ -134,13 +135,13 @@ export class CaseStore {
 
   findOpenRegistrations(intervals: Interval[], checkedThrough?: number) {
     const find = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
-      WHERE c.category='register' AND i.source='prefill' AND i.institutionCode=?
+      WHERE c.category='register' AND i.source=CASE WHEN c.state='submitted' THEN 'actual' ELSE 'prefill' END AND i.institutionCode=?
       AND i.startAt < ? AND i.endAt > ?
-      AND (c.state <> 'submitted' AND coalesce(c.progress,'') NOT IN ('已刪除','申請撤案')
-        AND (c.caseNumber IS NULL OR EXISTS (
-          SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='preview_number'))
-        OR c.state='submitted' AND EXISTS (
-        SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='submitted' AND e.id > ?))`);
+      AND coalesce(c.progress,'') NOT IN ('已刪除','申請撤案')
+      AND ((c.state <> 'submitted' AND (c.caseNumber IS NULL OR c.progress='未送審'
+          OR EXISTS (SELECT 1 FROM events e WHERE e.localId=c.localId AND e.result='preview_number')))
+        OR EXISTS (SELECT 1 FROM events e WHERE e.localId=c.localId AND e.id > ?
+          AND (e.result='submitted' OR EXISTS (SELECT 1 FROM case_adoptions a WHERE a.localId=c.localId))))`);
     return [...new Set(intervals.flatMap(interval =>
       find.all(interval.institutionCode, interval.endAt, interval.startAt, checkedThrough ?? null)
         .map(row => String(row.localId))))];
@@ -319,14 +320,19 @@ export class CaseStore {
     this.#db.prepare("INSERT INTO removal_requests(requestId,status) VALUES(?, 'started')").run(requestId);
   }
 
-  updateRemoval(requestId: string, status: string, launchId?: string) {
-    this.#db.prepare("UPDATE removal_requests SET status=?,launchId=coalesce(?,launchId) WHERE requestId=?")
-      .run(status, launchId ?? null, requestId);
+  updateRemoval(requestId: string, status: string, launchId?: string, reason?: RemovalReason) {
+    this.transaction(() => {
+      this.#db.prepare("UPDATE removal_requests SET status=?,launchId=coalesce(?,launchId) WHERE requestId=?")
+        .run(status, launchId ?? null, requestId);
+      this.#db.prepare("DELETE FROM removal_reasons WHERE requestId=?").run(requestId);
+      if (reason) this.#db.prepare("INSERT INTO removal_reasons VALUES(?,?)").run(requestId, reason);
+    });
   }
 
   removalResult(requestId: string) {
-    const row = this.#db.prepare("SELECT status,launchId FROM removal_requests WHERE requestId=?").get(requestId);
-    return row ? { status: String(row.status), launchId: row.launchId ?? undefined } : { status: "not_found" };
+    const row = this.#db.prepare("SELECT status,launchId,reason FROM removal_requests LEFT JOIN removal_reasons USING(requestId) WHERE requestId=?").get(requestId);
+    return row ? { status: String(row.status), launchId: row.launchId ?? undefined,
+      ...(row.reason ? { reason: row.reason } : {}) } : { status: "not_found" };
   }
 
   // Read the same identity and all prefilled shifts before the search and again under the write lock.

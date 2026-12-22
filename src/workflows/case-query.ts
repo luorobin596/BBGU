@@ -69,7 +69,7 @@ export function refreshCaseListProgress(store: CaseStore, category: Category, ro
 export function registrationListEvidence(store: CaseStore, result: {
   cases: CaseListRow[];
   total: number;
-}, purpose: "preflight" | "reconcile" = "reconcile"): Awaited<ReturnType<SearchRegistrations>> {
+}, purpose: "preflight" | "reapply" | "reconcile" = "reconcile"): Awaited<ReturnType<SearchRegistrations>> {
   let complete = result.total === result.cases.length &&
     new Set(result.cases.map(row => row.caseNumber)).size === result.total;
   const cases = result.cases.flatMap(row => {
@@ -86,8 +86,10 @@ export function registrationListEvidence(store: CaseStore, result: {
     }
     const stored = store.findByNumber(row.caseNumber);
     if (!stored && purpose === "preflight") return [];
-    const actual = stored?.category === "register" && stored.state === "submitted" &&
-      stored.submittedDate === submittedDate ? stored.actual : undefined;
+    // Local evidence may block a duplicate but cannot prove a platform submission.
+    const actual = stored?.category !== "register" || stored.submittedDate !== submittedDate ? undefined
+      : stored.state === "submitted" ? stored.actual
+      : purpose !== "reconcile" && stored.detailSource ? stored.prefill : undefined;
     return [{ caseNumber: row.caseNumber, progress: row.progress, submittedDate, actual }];
   });
   return { complete, cases };

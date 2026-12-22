@@ -16,3 +16,10 @@
 
 - [x] 3.1 選後延續變更並重查唯一目標及操作資格。
 - [ ] 3.2 完成 S5 變更選案人工驗收。
+
+## 4. 變更與重登資格一致性
+
+- [x] 4.1 驗證本人核實及原生案均先移除、核實後才重登，停止時保留原案。
+- [ ] 4.2 S5 實站驗收本人核實 C 班改 A 班，保留其他班次與互斥。
+
+離線驗證見 tests/managed-eligibility.spec.ts、tests/cancel-change.spec.ts 與 tests/removal-summary.spec.ts。完整測試 204 通過、3 略過。正式站結果另記於 add-cancel/browser-checklist.md。

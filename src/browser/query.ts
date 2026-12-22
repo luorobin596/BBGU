@@ -185,12 +185,17 @@ export async function inspectQueryPage(page: Page, q: ListQuery, report: ReportS
 }
 
 // Read only a detail table that associates an institution and both endpoints on each row.
-export async function readSupportIntervals(page: Page, caseNumber: string) {
+export async function readSupportIntervals(page: Page, caseNumber: string, mode: "query" | "removal" = "query") {
   checkPortal(page);
   const list = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號", exact: true }) });
   const row = list.getByRole("row").filter({ has: page.getByRole("cell", { name: caseNumber, exact: true }) });
   const browse = row.getByRole("link", { name: "瀏覽", exact: true });
-  if (await row.count() !== 1 || await browse.count() !== 1) return [];
+  const rows = await row.count();
+  const links = await browse.count();
+  // Only a unique result without a detail entry permits local fallback.
+  if (mode === "removal" && (rows !== 1 || links > 1 ||
+      (!links && await row.getByText("瀏覽", { exact: true }).count()))) throw Error("ambiguous_support_details");
+  if (rows !== 1 || links !== 1) return [];
   await browse.click();
   const back = page.getByRole("button", { name: "取消", exact: true });
   await back.waitFor();
@@ -221,7 +226,7 @@ export async function readSupportIntervals(page: Page, caseNumber: string) {
   await back.click();
   await row.waitFor();
   checkPortal(page);
-  if (invalidDetails) throw Error("ambiguous_support_details");
+  if (invalidDetails || (mode === "removal" && !intervals.length)) throw Error("ambiguous_support_details");
   return intervals;
 }
 

@@ -27,3 +27,10 @@
 - [x] 4.2 提供多筆摘要並等本人選擇，同步工具描述。
 - [x] 4.3 選後重新定位，驗證執行資格、揭露及授權。
 - [ ] 4.4 完成 S4 註銷選案人工驗收。
+
+## 5. 整案移除資格一致性
+
+- [x] 5.1 共用案號、進度與全案比對，驗證未提供、明細一致、矛盾、解析失敗及操作鎖定。
+- [ ] 5.2 S4 實站核對本人核實原案刪除及撤案人工停點與回執。
+
+離線驗證見 tests/managed-eligibility.spec.ts、tests/cancel-change.spec.ts 與 tests/removal-summary.spec.ts。完整測試 204 通過、3 略過。正式站結果另記於 add-cancel/browser-checklist.md。

@@ -6,6 +6,8 @@
 
 ## What Changes
 
+- 變更與重登依有效進度及全案核實結果判定，BBGU 原生、本人核實及平台核實的案件適用同一資格。
+
 本功能提供獨立的 `change` Skill 與對應的 Playwright 工作流，由受控 MCP 工具串接；本機 CLI 共用該工作流。
 
 ## Capabilities

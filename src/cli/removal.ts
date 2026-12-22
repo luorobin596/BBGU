@@ -3,10 +3,11 @@ import { createPortalNavigator } from "../browser/portal.js";
 import { openSession } from "../browser/session.js";
 import { inspectQueryPage, readSupportIntervals, type ListQuery } from "../browser/query.js";
 import { handoffRemoval, waitForRemoval } from "../browser/cancel.js";
-import { CaseStore, sameIntervals, type Interval } from "../records/store.js";
+import { CaseStore, sameIntervals, type Interval, type RemovalReason } from "../records/store.js";
 import { locateCancellationTarget, verifyRemovalResult } from "../workflows/cancellation-target.js";
 import { prepareCancellation, type CancellationPlan } from "../workflows/cancel.js";
 import { prepareChange } from "../workflows/change.js";
+import { uniqueShifts, validInterval } from "../workflows/original-registration.js";
 import { sameShift } from "../workflows/check-shifts.js";
 import { parseRemoval } from "../workflows/removal-input.js";
 import { parseRegistration, parseSubmittedIntervals, resolveRegistration } from "../workflows/register.js";
@@ -18,8 +19,10 @@ import { portalSubmittedDate, refreshCaseListProgress } from "../workflows/case-
 export const removalServices = { openSession, createPortalNavigator, inspectQueryPage, readSupportIntervals,
   handoffRemoval, waitForRemoval, runRegisterCommand, createStore: () => new CaseStore() };
 
+type RemovalReply = { status: string; launchId?: string; reason?: RemovalReason };
+
 export async function runRemoval(command: "cancel" | "change", value: unknown,
-  output: (reply: { status: string; launchId?: string }) => void, requestId?: string, services = removalServices, managed?: {
+  output: (reply: RemovalReply) => void, requestId?: string, services = removalServices, managed?: {
     accepted: () => void; preview: (page: import("playwright").Page) => void;
     confirm: (page: import("playwright").Page | undefined) => void;
   }) {
@@ -37,9 +40,9 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
   };
   let locked = false;
   let removed = false;
-  const publish = (reply: { status: string; launchId?: string }) => {
+  const publish = (reply: RemovalReply) => {
     if (locked) return;
-    if (requestId) store.updateRemoval(requestId, reply.status, reply.launchId);
+    if (requestId) store.updateRemoval(requestId, reply.status, reply.launchId, reply.reason);
     locked = reply.status === "approved_locked";
     output(reply);
   };
@@ -87,14 +90,28 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
         row.progress !== progress || row.rocSubmittedDate !== rocSubmittedDate) return report("pending_verification");
     const active = session!;
     const page = active.control ?? active.context.pages()[0];
-    const draft = progress === "未送審" ? (known ?? local)?.prefill : undefined;
-    const intervals = known?.actual.length ? known.actual :
-      draft?.length && (known ?? local)?.detailSource !== "user" && !await page.getByRole("link", { name: "瀏覽", exact: true }).count()
-        ? draft : await services.readSupportIntervals(page, caseNumber);
-    const personal = (known ?? local)?.detailSource === "user" ? (known ?? local)?.prefill : undefined;
-    if (personal && !sameIntervals(personal, intervals)) return report("needs_confirmation");
-    if (!intervals.length || (draft && (draft.length !== intervals.length ||
-        !draft.every(shift => intervals.some(other => sameShift(shift, other)))))) return report("needs_confirmation");
+    const record = known ?? local;
+    const saved = record?.actual.length ? record.actual : record?.prefill ?? [];
+    const stop = (reason: RemovalReason) => publish({ status: "needs_confirmation", reason });
+    if (progress === "未送審" ? rocSubmittedDate !== null : !rocSubmittedDate)
+      return report("needs_confirmation");
+    let details: Interval[];
+    try {
+      details = await services.readSupportIntervals(page, caseNumber, "removal");
+    } catch {
+      return stop("portal_details_unreadable");
+    }
+    if (!details.every(validInterval) || !uniqueShifts(details))
+      return stop("portal_details_unreadable");
+    if (details.length && saved.length && !sameIntervals(saved, details))
+      return stop("portal_details_mismatch");
+    // Only an exact, active, locally confirmed case can supply missing portal detail.
+    if (!details.length && (!record || record.caseNumber !== caseNumber || record.progress !== progress ||
+        !saved.length || !saved.every(validInterval) || !uniqueShifts(saved)))
+      return stop("missing_confirmed_intervals");
+    const intervals = details.length ? details : saved;
+    const source = details.length ? "平台核實" : record?.detailSource === "user" ? "本人核實"
+      : record?.detailSource === "platform" ? "平台核實" : "本機登錄紀錄";
     if ((input.dates || input.institutionCode) && !intervals.some(shift =>
       (!input.institutionCode || input.institutionCode === shift.institutionCode) &&
       (!input.dates || (shift.startAt.slice(0, 10) <= input.dates.to && shift.endAt.slice(0, 10) >= input.dates.from))))
@@ -116,7 +133,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
           if (matches.size > 1) return null;
           return [...matches][0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
         });
-        await services.handoffRemoval(page, plan, names);
+        await services.handoffRemoval(page, plan, names, source);
         report("ready_for_review");
         if (!await services.waitForRemoval(page)) return;
       } finally {

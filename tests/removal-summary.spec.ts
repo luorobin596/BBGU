@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { handoffRemoval } from "../src/browser/cancel";
+import { readSupportIntervals } from "../src/browser/query";
 import { portalHome } from "../src/browser/portal";
 import { cancellationPlan } from "../src/workflows/cancel";
 
@@ -26,4 +27,22 @@ test("review lists each institution and readable times before personal confirmat
     "機構名稱待核對（C）\n支援時間：2027-01-03 08:00 至 09:00",
   ]);
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("removal distinguishes no detail entry from an unreadable detail view", async ({ page }) => {
+  await page.route("**/*", route => route.fulfill({ contentType: "text/html; charset=utf-8", body: `
+    <table><tr><th>案件編號</th></tr><tr><td>DEMO</td><td id="action"></td></tr></table>
+    <button>取消</button>` }));
+  await page.goto(portalHome);
+  const read = () => readSupportIntervals(page, "DEMO", "removal");
+  expect(await read()).toEqual([]);
+  await expect(readSupportIntervals(page, "OTHER", "removal")).rejects.toThrow("ambiguous_support_details");
+  for (const control of ['<button>瀏覽</button>', '<a href="#">瀏覽</a><a href="#">瀏覽</a>', '<a href="#">瀏覽</a>']) {
+    await page.locator("#action").evaluate((cell, html) => { cell.innerHTML = html; }, control);
+    await expect(read()).rejects.toThrow("ambiguous_support_details");
+  }
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", `
+    <table><tr><th>被支援機構代碼</th><th>開始日期</th><th>結束日期</th></tr>
+    <tr><td>A</td><td>116/1/6 17:30</td><td>116/1/6 21:30</td></tr></table>`));
+  expect(await read()).toEqual([{ institutionCode: "A", startAt: "2027-01-06T17:30", endAt: "2027-01-06T21:30" }]);
 });

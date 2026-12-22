@@ -232,6 +232,7 @@ test("change owns the session from draft removal through reapplication even afte
     ...removalServices,
     inspectQueryPage: async () => confirmed ? { total: 0, cases: [] } :
       { total: 1, cases: [{ caseNumber: "DEMO", progress: "未送審", rocSubmittedDate: null }] },
+    readSupportIntervals: async () => [],
     handoffRemoval: async () => { await manager.dispatch(query(), record); },
     waitForRemoval: async () => { confirmed = true; return true; },
     runRegisterCommand: async (context, _, _cmd, _report, _fail, publish, launch, _open, managed) => {

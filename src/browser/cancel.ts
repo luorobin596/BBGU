@@ -5,7 +5,7 @@ import type { CancellationPlan } from "../workflows/cancel.js";
 
 const emptyMessage = "您輸入的條件範圍查無資料，請重新輸入";
 
-export async function handoffRemoval(page: Page, plan: CancellationPlan, names: readonly (string | null)[] = []) {
+export async function handoffRemoval(page: Page, plan: CancellationPlan, names: readonly (string | null)[] = [], source?: string) {
   checkPortal(page);
   const table = page.getByRole("table").filter({ has: page.getByRole("columnheader", { name: "案件編號", exact: true }) });
   const row = table.getByRole("row").filter({
@@ -22,7 +22,7 @@ export async function handoffRemoval(page: Page, plan: CancellationPlan, names: 
   };
   await verifySelection();
   const summary = await page.context().newPage();
-  await summary.evaluate(({ number, intervals, names }) => {
+  await summary.evaluate(({ number, intervals, names, source }) => {
     document.title = "BBGU 全案時段";
     const heading = document.createElement("h2");
     heading.textContent = "請先核對全案時段，再回到平台分頁親自確認";
@@ -39,8 +39,14 @@ export async function handoffRemoval(page: Page, plan: CancellationPlan, names: 
       item.append(institution, document.createElement("br"), "支援時間：" + startAt.replace("T", " ") + " 至 " + end);
       list.append(item);
     });
-    document.body.append(heading, detail, list);
-  }, { number: plan.original.caseNumber, intervals: plan.affected, names });
+    document.body.append(heading, detail);
+    if (source) {
+      const provenance = document.createElement("p");
+      provenance.textContent = "時段來源：" + source;
+      document.body.append(provenance);
+    }
+    document.body.append(list);
+  }, { number: plan.original.caseNumber, intervals: plan.affected, names, source });
   checkPortal(page);
   await verifySelection();
   if (plan.action === "delete") {

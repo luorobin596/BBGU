@@ -79,6 +79,10 @@ export const schema = `
     status TEXT NOT NULL,
     launchId TEXT
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS removal_reasons (
+    requestId TEXT PRIMARY KEY REFERENCES removal_requests(requestId),
+    reason TEXT NOT NULL CHECK(reason IN ('portal_details_unreadable','portal_details_mismatch','missing_confirmed_intervals'))
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS register_launch_stops (
     localId TEXT PRIMARY KEY REFERENCES register_launches(localId),
     step TEXT NOT NULL,

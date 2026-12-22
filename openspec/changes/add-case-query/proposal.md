@@ -6,6 +6,8 @@
 
 ## What Changes
 
+- 查詢與防重依有效進度及全案核實結果判定，BBGU 原生、本人核實及平台核實的案件適用同一資格。
+
 - 本機未送審案件在平台查無時，依案號完整核對各進度，提供本人確認平台手動刪除的依據。
 
 本功能提供獨立的 `case-query` Skill 與對應的 Playwright 工作流，由受控 MCP 工具串接；本機 CLI 共用該工作流。
@@ -24,6 +26,8 @@
 - `case-query`：案件查詢。
 
 ### Modified Capabilities
+
+- `local-records`：已納管案件的時段來源與本機防重。
 
 ## Impact
 

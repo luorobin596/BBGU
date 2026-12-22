@@ -66,3 +66,10 @@
 ## 5. 第二階段原案選擇
 
 - [x] 5.1 共用案件摘要並驗證依工具限制欄位。
+
+## 6. 查詢與防重資格一致性
+
+- [x] 6.1 檢查 local-records 與登錄預查，涵蓋原生、本人及平台核實、重疊、交易內再次比對及移除後解除。
+- [ ] 6.2 實站核對已納管原案可接續管理且來源不被覆寫。
+
+離線驗證見 tests/managed-eligibility.spec.ts、tests/cancel-change.spec.ts 與 tests/removal-summary.spec.ts。完整測試 204 通過、3 略過。正式站結果另記於 add-cancel/browser-checklist.md。
