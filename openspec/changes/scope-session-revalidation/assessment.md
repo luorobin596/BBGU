@@ -49,3 +49,13 @@
 - 一般權限 W_OK 4,422 項 denied，allowed、unknown 皆為零，共用目錄 4 項 absent。session-access-check 為 disabled / denied，離線模式 off。限本次完整摘要。4.3 的 S3 正式站補驗另行追蹤。
 
 本人經 macOS 確認恢復共用。啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
+
+## 0081a18 平台手動刪除局部補驗
+
+0496f1d 與 0081a18。更新前建置 67183dd0、封裝 22565ab2 符合前次紀錄，宿主環境摘要已由 06412c3a 變為 0f8e449e，無法只由摘要判定原因。更新後建置 64e230d2、封裝 48e14449。硬連結歸零後，13 個內容相同的市集 Hono 程式檔由 0600 還原為 0644。市集與安裝副本的內容、類型及權限一致，程式與 Skill 符合專案建置。
+
+- 與前次安裝比較，差異集中於 CLI、MCP、紀錄、查詢及手動刪除流程、忙碌文字、建置綁定和 Skill。共用通訊協定、瀏覽器生命週期及依賴未變。
+- 完整測試 180 通過、3 略過。另以安裝模組、模擬查詢和暫存 SQLite 核對七種進度查無後拒絕保留防重、核准補記已刪除並解除防重、重放失效。已比對忙碌提示與 Skill 範本一致。
+- 專案內一般權限 4,425 項 denied，allowed 及 unknown 為零，共用目錄 4 項 absent。呼叫端 disabled / denied，虛構隔離 13 項 denied，離線模式 off。本人回報專案外三項檢查退出碼均為 0，拒寫統計、呼叫端及 13 項隔離結果與專案內一致。重新核對建置、封裝與環境摘要相符，本次補驗通過。
+
+已回收虛構測試目錄並恢復共用。enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
