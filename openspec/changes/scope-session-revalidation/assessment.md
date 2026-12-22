@@ -59,3 +59,13 @@
 - 專案內一般權限 4,425 項 denied，allowed 及 unknown 為零，共用目錄 4 項 absent。呼叫端 disabled / denied，虛構隔離 13 項 denied，離線模式 off。本人回報專案外三項檢查退出碼均為 0，拒寫統計、呼叫端及 13 項隔離結果與專案內一致。重新核對建置、封裝與環境摘要相符，本次補驗通過。
 
 已回收虛構測試目錄並恢復共用。enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
+
+## 6ee4dbb 案件查詢局部補驗
+
+更新前 64e230d2、封裝 48e14449 啟用且驗證通過。第一階段建置 ba4aceed、封裝 23a5ed71，宿主摘要沿用 0f8e449e。硬連結歸零後還原市集 13 個 Hono 程式檔權限至 0644，市集、安裝的類型、內容及權限一致，程式和 Skill 符合專案。
+
+- 逐檔差異限查詢與定位 MCP、查詢流程、共用協定的 localOnly 參數、建置綁定及三個 Skill。沿用未變動的宿主隔離、通訊授權、瀏覽器生命週期、復原及資料留存證據。
+- 完整測試 182 通過、3 略過。直接以安裝模組及虛構 SQLite 驗證協定拒絕型別錯誤、額外欄位、平台意圖、強制更新及註銷查證衝突。僅查本機命中和零筆均未取得瀏覽器，拒絕核准不執行。
+- 一般權限 4,425 項 denied，allowed 與 unknown 均為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。限此次完整摘要。S3 自然語言工具選擇待人工驗收，第二階段候選資料揭露另驗。
+
+啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。

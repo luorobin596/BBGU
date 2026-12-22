@@ -126,6 +126,13 @@
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#0081a18-平台手動刪除局部補驗"
+    },
+    {
+      "build": "ba4aceedc2074f1f19d820771a553085df51754d86870f14292683580cc4c71e",
+      "payload": "23a5ed7116ba79a225bcb7621201d29e779b6996bd5366a255430873b121e897",
+      "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#6ee4dbb-案件查詢局部補驗"
     }
   ]
 }
