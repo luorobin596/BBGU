@@ -1,3 +1,4 @@
+import { caseSummary, type RegistrationRecord, type Summary } from "./case-summary.js";
 import { validateListQuery, type ListQuery, type inspectQueryPage } from "../browser/query.js";
 import { sameIntervals, type CaseStore, type Interval } from "../records/store.js";
 import { cachedCaseSummary, portalSubmittedDate, refreshCaseListProgress } from "./case-query.js";
@@ -12,9 +13,6 @@ export type QueryRequest = Omit<ListQuery, "progress"> & {
   intent?: "status" | "discover" | "adopt"; adoptIntervals?: Interval[];
 };
 type List = Awaited<ReturnType<typeof inspectQueryPage>>;
-type RegistrationRecord = NonNullable<ReturnType<CaseStore["read"]>>;
-type Summary = { localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
-  intervals: Interval[]; detailSource?: "user" | "platform" | "local"; institutionNames?: (string | null)[]; portalIntervals?: Interval[]; verification: "known" | "candidate" | "incomplete" };
 const active = ["未送審", "審核中", "已核准"];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
@@ -59,21 +57,6 @@ function localMatches(store: CaseStore, q: QueryRequest) {
     const names = store.previewNames(row.localId, shift);
     return names.length === 1 && names[0] === q.institutionName;
   }));
-}
-
-function caseSummary(store: CaseStore, record: RegistrationRecord): Summary {
-  const intervals = record.actual.length ? record.actual : record.prefill;
-  const local = !record.detailSource && record.category === "register" && record.prefill.length > 0;
-  const names = record.institutionNames ?? (local ? intervals.map(shift => {
-    const matches = [...new Set(store.previewNames(record.localId, shift))];
-    if (matches.length > 1) return null;
-    return matches[0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
-  }) : undefined);
-  return { localId: record.localId, caseNumber: record.caseNumber, progress: record.progress ?? "待確認",
-    submittedDate: record.submittedDate, intervals,
-    ...(local ? { detailSource: "local" as const } : record.detailSource ? { detailSource: record.detailSource } : {}),
-    ...(names?.some(Boolean) ? { institutionNames: names } : {}),
-    verification: record.actual.length || record.detailSource ? "known" : "incomplete" };
 }
 
 export async function executeQuery(store: CaseStore, request: QueryRequest,

@@ -35,7 +35,7 @@ description: >-
 ### Portal Removal
 
 1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
-2. 本人要求刪除或撤案時，以 `bbgu_removal_lookup` 在本機定位原案。本人選定後沿用刪除或撤案意圖，重新定位唯一案件並核對資格。本人限定只查本機時，回報定位結果後停止。依第 5 節定位原案，遇到多筆或條件不明先請本人補充。
+2. 本人要求刪除或撤案時，以 `bbgu_removal_lookup` 在本機定位原案。本人選定後沿用刪除或撤案意圖，重新定位唯一案件並核對資格。本人限定只查本機時，回報定位結果後停止。依第 5 節處理定位結果。
 3. 說明原案全部時段都會被移除。取得本人確認要移除整案後，呼叫 `bbgu_cancel` 並傳入原案條件。
 4. 收到 accepted 後保存 requestId。請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。
 5. 請本人保留視窗並回到對話告知結果。本人回覆後用原 requestId 呼叫 `bbgu_removal_result`。
@@ -44,8 +44,10 @@ description: >-
 
 | 條件 | 行動 |
 |---|---|
-| located | 沿用回傳的 localId 與 progress |
-| not_found | 用本人提供的日期或案號，未知進度可省略 |
+| needs_confirmation 含 candidates | 依定位工具指引等本人選案並核對進度 |
+| located | 執行時帶入原條件與最新 localId、progress |
+| 選後 not_found | 停下核對原案及條件 |
+| 首次 not_found | 用本人提供的日期或案號，未知進度可省略 |
 | 未送審／審核中 | 未送審刪除整筆申請，審核中申請撤案 |
 | approved_locked | 停止並告知「該案件已核准，無法變更或刪除」 |
 | started、ready_for_review | 仍在進行，等待本人操作 |

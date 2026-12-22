@@ -1,3 +1,4 @@
+import { caseSummary } from "../../workflows/case-summary.js";
 import { manualInput } from "../../workflows/manual-deletion.js";
 import { confirmManualDeletion } from "./manual-deletion.js";
 import { sharedOperation } from "../../cli/shared.js";
@@ -17,7 +18,7 @@ const lookup = cancelInput.omit({ progress: true });
 const receipt = z.strictObject({ requestId: z.uuid() });
 const schema = (input: z.ZodObject) => z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" };
 export const removalTools = [
-  { name: "bbgu_removal_lookup", description: "用於變更、刪除或撤案前定位本機原始申請。依案號、識別碼或日期比對，可加機構代碼。唯一且進度明確時回傳本機識別碼及進度，供確認操作資格。", inputSchema: schema(lookup) },
+  { name: "bbgu_removal_lookup", description: "用於變更、刪除或撤案前定位本機原始申請。依案號、識別碼或日期比對，可加機構代碼。多筆時依 candidates 的順序列出案號、機構、支援起訖及進度，等本人選擇。選後以原條件加所選 localId 重新定位。唯一且進度明確時回傳本機識別碼及進度。識別碼只供工具使用，進度改變時停下核對。", inputSchema: schema(lookup) },
   { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。本人確認已自行刪除後，只傳 caseNumber、manualDeletionId、confirmedManualDeletion=true，另行核准本機補記。", inputSchema: schema(cancelToolInput) },
   { name: "bbgu_change", description: "新機構名稱先公開查找並請本人確認全名、縣市、行政區與代碼。核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
   { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。", inputSchema: schema(receipt) },
@@ -35,7 +36,17 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
       const store = open();
       try {
         const matches = store.matchingRegistrations(parsed.data);
-        if (matches.length !== 1) return toolResult({ status: matches.length ? "needs_confirmation" : "not_found" });
+        if (!matches.length) return toolResult({ status: "not_found" });
+        if (matches.length > 1) {
+          const candidates = matches.map(row => {
+            const { caseNumber, progress, institutionNames, intervals } = caseSummary(store, row);
+            return { localId: row.localId, caseNumber, progress, intervals: intervals.map(
+              ({ institutionCode, startAt, endAt }, index) => ({
+                institutionCode, institutionName: institutionNames?.[index] ?? null, startAt, endAt,
+              })) };
+          });
+          return toolResult({ status: "needs_confirmation", candidates });
+        }
         const { localId, progress } = matches[0];
         if (!progress || !["未送審", "審核中", "已核准"].includes(progress)) return toolResult({ status: "needs_confirmation" });
         return toolResult({ status: progress === "已核准" ? "approved_locked" : "located", localId, progress });
@@ -59,11 +70,18 @@ export async function callRemoval(server: Server, enabled: boolean, name: string
   const command = name === "bbgu_change" ? "change" : "cancel";
   let input;
   try { input = parseRemoval(command, args); } catch { return toolResult({ status: "invalid_input" }, true); }
-  if (command === "change") {
+  if (command === "change" || input.localId) {
     let store: CaseStore | undefined;
     try {
       store = open();
-      checkKnownInstitutions(store, [...(input.changes ?? []).map(change => change.replacement), ...(input.institutions ?? [])]);
+      if (input.localId) {
+        const matches = store.matchingRegistrations(input);
+        if (matches.length !== 1) return toolResult({ status: "needs_confirmation" });
+        const { progress } = matches[0];
+        if (progress === "已核准") return toolResult({ status: "approved_locked" });
+        if (!input.progress || input.progress !== progress) return toolResult({ status: "needs_confirmation" });
+      }
+      if (command === "change") checkKnownInstitutions(store, [...(input.changes ?? []).map(change => change.replacement), ...(input.institutions ?? [])]);
     } catch (error) {
       return toolResult({ status: error instanceof Error && error.message === "institution_conflict" ? "institution_conflict" : "failed" }, true);
     } finally { store?.close(); }
