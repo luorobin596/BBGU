@@ -79,3 +79,13 @@
 - 一般權限 4,426 項 denied，allowed 與 unknown 均為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。僅適用本次完整摘要。S3 暫緩，S4、S5 正式站人工驗收另記。
 
 恢復共用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
+
+## aec672b 納管資格局部補驗
+
+更新前 f4f35bd0、封裝 5f21da58 已啟用且驗證通過，關窗後 CLI 回覆 inactive。更新後建置 10f53962、封裝 7af9f29d。市集硬連結歸零，13 個內容相同的 Hono 檔案由 0600 還原為 0644，市集與安裝內容、類型及權限一致，程式與 Skill 符合專案。
+
+- 宿主摘要 0f8e449e 相同。九項差異限核對頁、明細讀取、移除流程及工具描述、SQLite 結構與紀錄、查重及重登工作流程、建置綁定。沿用宿主隔離、通訊與核准機制、依賴、Chrome 生命週期及復原證據。
+- 提交版完整測試 204 通過、3 略過。安裝模組以暫存 SQLite 及虛構平台回應驗證本人核實原案 C 班改 A 班。無瀏覽入口及明細一致可交接，衝突與讀取失敗各有原因並停止，未確認不重登，核實移除後解除原案防重並交付 A 班。另驗舊回執及新原因重開後讀回、候選欄位、選案、已核准鎖定、進度未明及拒絕核准。
+- 一般權限 4,426 項 denied，allowed、unknown 為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。僅適用以上完整摘要，S5 正式站待本人重驗。
+
+恢復後 enabled、verified、scope.eligible 皆為 true，CLI 回覆 inactive。

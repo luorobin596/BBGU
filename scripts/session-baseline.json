@@ -140,6 +140,13 @@
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#4cbf84f-原案定位局部補驗"
+    },
+    {
+      "build": "10f5396223a3173a421f4746206865987c7b58b782a8eb80863cda635479a444",
+      "payload": "7af9f29df0dd5bd90ff87e1c07a323df60a4a9002b73cacd33b749ad4abb4571",
+      "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#aec672b-納管資格局部補驗"
     }
   ]
 }
