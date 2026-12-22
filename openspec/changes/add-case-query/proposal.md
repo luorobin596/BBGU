@@ -28,3 +28,5 @@
 ## Impact
 
 影響查詢路由、MCP／CLI 結果摘要、本機案件去重及 `case-query` Skill。驗收條件見[能力規格](specs/case-query/spec.md)，實作進度由[工作清單](tasks.md)追蹤。
+
+查詢含登錄後查案號、確認多組保存結果、僅查本機及詢問可否取消。以最新要求的業務目的選擇 bbgu_case_query。第一階段驗證工具選擇，第二階段驗證限縮欄位的選案流程。

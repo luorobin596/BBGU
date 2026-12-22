@@ -10,7 +10,7 @@ const field = z.string().trim().min(1).max(128);
 const query = z.strictObject({
   category: z.enum(["register", "change", "cancel"]), progress: z.array(field).min(1).max(7).optional(),
   startTime: field.optional(), endTime: field.optional(), forCancellation: z.boolean().optional(),
-  localId: z.uuid().optional(), caseNumber: field.optional(), forceRefresh: z.boolean().optional(),
+  localId: z.uuid().optional(), caseNumber: field.optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
   dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   institutionCode: field.optional(), institutionName: field.optional(),
   practitionerId: field.optional(), practitionerName: field.optional(),

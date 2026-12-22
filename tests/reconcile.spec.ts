@@ -87,6 +87,8 @@ test("an exact platform case lookup can reuse a previously verified external cas
     }, { caseNumber: receipt.caseNumber })).toBe("submitted");
     expect(store.read(localId)).toMatchObject({ state: "submitted", prefill: prepared, actual: receipt.actual });
     expect(store.findByNumber(receipt.caseNumber)?.localId).toBe(canonical);
+    expect(store.matchingRegistrations({ localId }).map(r => r.localId)).toEqual([canonical]);
+    expect(store.matchingCases("register", { localId }).map(r => r.localId)).toEqual([canonical]);
     expect(store.findOpenRegistrations(prepared)).toEqual([]);
   } finally { store.close(); }
 });

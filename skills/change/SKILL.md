@@ -1,7 +1,7 @@
 ---
 name: change
 description: >-
-  使用者希望變更既有報備支援申請的日期、時間、機構或部分班次時使用。
+  使用者希望調整已登錄的班別或變更既有報備支援申請的日期、時間、機構或部分班次時使用。
 ---
 
 # Modify and Re-Register an Application
@@ -25,7 +25,7 @@ description: >-
 ## 4. Workflow
 
 1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
-2. 呼叫 `bbgu_removal_lookup` 只查本機。依第 5 節定位原案，遇到多筆或條件不明先請本人補充。
+2. 本人要求變更時，以 `bbgu_removal_lookup` 在本機定位原案。本人選定後沿用變更意圖，重新定位唯一案件並核對資格。本人限定只查本機時，回報定位結果後停止。依第 5 節定位原案，遇到多筆或條件不明先請本人補充。
 3. 說明原案全部時段都會被移除。說明重登需本人另行確認送件。核對新舊班次並取得本人確認後，呼叫 `bbgu_change`，傳原案條件與 `changes`。
    - 每項 `original` 包含 institutionCode、startAt、endAt（臺灣時間 YYYY-MM-DDTHH:mm）。
    - 每項 `replacement` 包含 code、name 及 times 內一組 startDate、endDate、startTime、endTime（YYYY-MM-DD、HHmm）。

@@ -17,7 +17,7 @@ const lookup = cancelInput.omit({ progress: true });
 const receipt = z.strictObject({ requestId: z.uuid() });
 const schema = (input: z.ZodObject) => z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" };
 export const removalTools = [
-  { name: "bbgu_removal_lookup", description: "僅查本機待處理案件的識別碼及進度，不開啟網頁。", inputSchema: schema(lookup) },
+  { name: "bbgu_removal_lookup", description: "用於變更、刪除或撤案前定位本機原始申請。依案號、識別碼或日期比對，可加機構代碼。唯一且進度明確時回傳本機識別碼及進度，供確認操作資格。", inputSchema: schema(lookup) },
   { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。本人確認已自行刪除後，只傳 caseNumber、manualDeletionId、confirmedManualDeletion=true，另行核准本機補記。", inputSchema: schema(cancelToolInput) },
   { name: "bbgu_change", description: "新機構名稱先公開查找並請本人確認全名、縣市、行政區與代碼。核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
   { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。", inputSchema: schema(receipt) },

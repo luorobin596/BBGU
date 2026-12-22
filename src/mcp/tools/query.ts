@@ -21,7 +21,7 @@ const input = z.strictObject({
   startTime: z.string().optional(), endTime: z.string().optional(),
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
-  institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(),
+  institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
   candidateId: z.uuid().optional(), bindLocalId: z.uuid().optional(),
   institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
@@ -34,7 +34,7 @@ const reply = z.union([queryFailure, missingReply, z.strictObject({
     detailSource: z.enum(["local","user","platform"]).optional(), institutionNames: z.array(field.nullable()).optional(),
     portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。收到 manual_deletion_check 時，列出案號及全案時段，詢問本人是否已在平台自行刪除，等待本人確認。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "查詢報備支援案件，包含登錄後查案號、確認是否保存及詢問能否取消。僅查本機傳 localOnly=true，亦支援平台查證、期間搜尋及納管。回傳案件編號、進度、送審日期、機構及起訖時間。使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與機構代碼，再帶入查詢。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。收到 manual_deletion_check 時，列出案號及全案時段，詢問本人是否已在平台自行刪除，等待本人確認。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;
@@ -67,7 +67,7 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
   const offerDeletion = startDeletionCheck(server);
   try {
     const approval = await server.elicitInput({ mode: "form",
-      message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
+      message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : query.localOnly ? "核准僅查本機案件紀錄？\n" + JSON.stringify(parsed.data) : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
       requestedSchema: { type: "object", properties: {} },
     }, { relatedRequestId: callId, signal, timeout: 55_000 });
     if (approval.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });

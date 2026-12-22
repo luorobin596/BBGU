@@ -7,7 +7,7 @@ import { reconcileRegistration } from "./reconcile.js";
 import { checkKnownInstitution } from "./institution-resolution.js";
 
 export type QueryRequest = Omit<ListQuery, "progress"> & {
-  progress?: string[]; localId?: string; forCancellation?: boolean; forceRefresh?: boolean;
+  progress?: string[]; localId?: string; forCancellation?: boolean; forceRefresh?: boolean; localOnly?: boolean;
   startTime?: string; endTime?: string;
   intent?: "status" | "discover" | "adopt"; adoptIntervals?: Interval[];
 };
@@ -19,7 +19,9 @@ const active = ["未送審", "審核中", "已核准"];
 const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export function validateQueryRequest(q: QueryRequest) {
-  if (!q || (q.forceRefresh !== undefined && typeof q.forceRefresh !== "boolean") ||
+  if (!q || (q.localOnly !== undefined && typeof q.localOnly !== "boolean") ||
+      (q.localOnly && (q.intent || q.forceRefresh || q.forCancellation)) ||
+      (q.forceRefresh !== undefined && typeof q.forceRefresh !== "boolean") ||
       (q.forCancellation !== undefined && typeof q.forCancellation !== "boolean") ||
       (q.intent !== undefined && !["status", "discover", "adopt"].includes(q.intent)) ||
       (q.intent === "discover" && (!!q.localId || !!q.caseNumber)) ||
@@ -98,6 +100,10 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       return { status: "ok", cases: [summary(history)] };
   }
   const matches = localMatches(store, request);
+  if (request.localOnly) {
+    const rows = progress ? matches.filter(row => row.progress && progress.includes(row.progress)) : matches;
+    return { status: "ok" as const, cases: rows.map(summary) };
+  }
   if (!localId && !request.caseNumber && matches.length && !request.intent && !progress)
     return { status: "needs_confirmation", cases: matches.map(summary), choices: ["status", "discover"] };
   if (request.intent === "status" && !request.caseNumber && !localId && matches.length !== 1)
