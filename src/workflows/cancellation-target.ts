@@ -13,7 +13,7 @@ export async function locateCancellationTarget(store: CaseStore, selection: Orig
   const [local] = matches;
   if (selection.localId && !local) return { status: "needs_confirmation" } as const;
   if (local?.progress === "已核准") return { status: "approved_locked", summary: { localId: local.localId, progress: local.progress, submittedDate: local.submittedDate } } as const;
-  if (local?.progress && !["未送審", "審核中"].includes(local.progress)) return { status: "needs_confirmation" } as const;
+  if (local && (!local.progress || !["未送審", "審核中"].includes(local.progress))) return { status: "needs_confirmation" } as const;
   const caseNumber = local?.caseNumber ?? selection.caseNumber;
   const shifts = local?.actual.length ? local.actual : local?.prefill;
   const dates = selection.dates ?? (shifts?.length ? {
