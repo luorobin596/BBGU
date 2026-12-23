@@ -89,3 +89,12 @@
 - 一般權限 4,426 項 denied，allowed、unknown 為零，共用目錄 4 項 absent。呼叫端 disabled / denied，離線 off。僅適用以上完整摘要，S5 正式站待本人重驗。
 
 恢復後 enabled、verified、scope.eligible 皆為 true，CLI 回覆 inactive。
+
+## 4b7b086 刪除中斷查證補驗
+
+原封裝 7af9f29d。更新後建置 cebff7143de5e2c0c913e5044a354bb1d74110158370e461aacac369065abe4d，封裝 7b1e34f87f758e512e9a3f816b47e91ef94d16097b0b3af95ea02c2a6da00399，宿主 4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1。硬連結自然歸零，市集 13 個 Hono 程式檔內容與安裝版相同，權限由 0600 還原至 0644。兩份封裝摘要相同，安裝程式與 Skill 共 76 檔和工作區一致。
+
+- 宿主摘要已改變，重新核對本機 Codex 專案內與本人回報的專案外一般權限。各 4426 項 denied、allowed 及 unknown 為零，共用 4 項 absent。呼叫端 disabled / denied，兩處虛構隔離各 13 項 denied。另一次使用者回報 caller allowed 與虛構 13 項 allowed 的配置只作對照，不適用共用資格。兩組虛構目錄皆已回收。離線模式 off。
+- 依賴摘要相同，Chrome 生命週期、共用協定、通訊及復原程式未改。提交版 81 項測試通過，含授權邊界與跨程序通訊。安裝模組以虛構資料與暫存 SQLite 另驗 29 項通過，涵蓋原案查核、拒絕、過期、一次性核准、回執變動及補記不重登。未操作正式站。只適用本次摘要及受隔離的宿主配置。正式對話自主查證待驗。
+
+本人確認啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
