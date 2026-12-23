@@ -102,7 +102,6 @@ export async function inspectQueryPage(page: Page, q: ListQuery, report: ReportS
   const form = page.locator("#main_form").filter({ visible: true });
   await form.waitFor();
   checkPortal(page);
-  if (await queryResultIndicators(page).result.isVisible()) throw Error("fresh_query_form_required");
   report("選取申請類別（SearchType）");
   const category = page.locator("select#SearchType").filter({ visible: true });
   if (await category.inputValue() !== categories[q.category])
