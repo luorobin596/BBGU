@@ -1,8 +1,7 @@
 ---
 name: case-query
 description: >-
-  使用者希望查詢報備支援案件、僅查本機、確認剛登錄的一筆或多筆是否保存、查案號及進度、了解能否取消，
-  或重新向政府平台查證案件時使用。
+  使用者希望查詢報備支援本機紀錄及政府平台案件、核對進度及納管平台案件時使用。
 ---
 
 # Check Case Status
@@ -28,7 +27,7 @@ description: >-
 1. 收到機構名稱、簡稱或地址時，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
 2. 查某日某機構某班時，傳同一天的 from、to、機構及 startTime、endTime（HH:mm）。只有班別名稱時以 `bbgu_settings_find_institution` 及 `bbgu_settings_find_shift` 核對，無法確認就請本人提供起訖。
 3. 先檢查工具描述，離線驗收時只依第 5 節處理虛構案件。正式查詢呼叫 `bbgu_case_query`，未指定進度時省略 progress，先比對本機。
-   本人指定只查本機，或詢問剛才登錄的案號、保存結果時，傳 localOnly=true 及原支援日期，逐組核對機構與時段。沿用已確認的機構代碼。列出筆數及第 8 節各欄位後結束，零筆也回報。僅詢問能否取消時依查得的進度說明資格。
+   localOnly=true 限本機資料，依原條件比對，沿用已確認的機構代碼。
 4. 本機回傳選項時依第 8 節呈現。本人選擇後依下表接續，首次需要平台時提醒本人在專用 Chrome 登入。
 
 | 本人選擇 | 行動 |
@@ -39,14 +38,14 @@ description: >-
 
 指定案件現況缺案號時，停下等本人補充，不得省略 intent 繞過核對。
 
-### Manual Deletion Check
+### Query Evidence
 
-本人表示已在平台刪除時，先用 `bbgu_case_query` 傳 register、原案號或已定位的 localId、intent=status，不限進度。收到 manual_deletion_check，列出案號及每個機構代碼與起訖，說明各進度都查無，詢問「您是否已自行在政府平台刪除這筆未送審案件？」並等候本人明確回覆。確認後依 [Cancel 的本機補記流程](../cancel/SKILL.md#manual-deletion)辦理。查無證據不足時說明缺項，保留本機原案。
+coverage 列出已查進度、命中數與清單完整性。命中但缺明細仍代表案件存在。manual_deletion_check 表示未送審原案依案號完整查無，本機紀錄尚未變更。operation 是已關聯的原操作。
 
 ### Add Confirmed Platform Cases to Local Records
 
 1. 有案號且有 candidateId 的候選，即使缺明細也要詢問是否為要管理的案件。本人選定後依第 6 節確認機構，再取得全案起訖。選定案件、確認機構、補充時間均不能代替最終納管同意。
-2. 在同一則回覆列出平台案號、進度、送審日期、每家機構全名、代碼與完整起訖。缺明細時說明「平台未提供明細，機構與時段將依你確認的資料保存」。詢問「是否將此案件納入 BBGU 管理？」結束回合等待明確同意。拒絕即停止。
+2. 納管同意須涵蓋平台案號、進度、送審日期、每家機構全名、代碼與完整起訖。平台缺明細時須清楚說明資料來源。本人明確同意才可納管。
 3. 同意後呼叫 bbgu_case_query，傳 category=register、intent=adopt、caseNumber、原 candidateId、adoptIntervals（每筆 institutionCode、startAt、endAt，YYYY-MM-DDTHH:mm）與逐筆對應的 institutionNames。沿用原查詢，勿另查進度。候選限同一連線十分鐘內使用，新查詢會取代舊結果。缺識別碼或已過期時，先詢問是否重新查證。
 4. 若回傳 matches，以序號與建立時間列出無案號紀錄，即使只有一筆也要詢問是否同案。本人明確選定才以相同資料加 bindLocalId 再送出。無法區分就停止。本人核准表單後，只有 adopted 才回報成功。already_managed 表示已有同案，not_applied 表示未保存。
 5. 平台列表只提供案號、進度、送審日期時，外部案依本人確認的機構與時段納管，無須等待平台明細。detailSource=user 標示「本人核實」，platform 標示「平台核實」。有 portalIntervals 時並列平台與本機差異，請本人核對，勿覆寫。incompleteList 或缺少唯一案號時停止納管。候選及本機識別碼只用於工具。
@@ -141,4 +140,4 @@ description: >-
 ### Follow-Up Actions
 
 本人直接要求變更或移除時使用對應業務入口，不必先另開查詢。
-在同一對話保留視窗可繼續查詢。本人另有明確要求時，使用對應的 bbgu_register_launch、bbgu_cancel 或 bbgu_change，逐次取得核准。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。僅在工具明示共用模式時，保留視窗可跨對話接續。下一次操作會重新驗證登入，關窗後必須重新登入。
+在同一對話保留視窗可繼續查詢。沿用登入不代表核准後續操作。全部完成後請本人自行關閉整個專用 Chrome。僅在工具明示共用模式時，保留視窗可跨對話接續。下一次操作會重新驗證登入，關窗後必須重新登入。

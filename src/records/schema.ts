@@ -79,6 +79,13 @@ export const schema = `
     status TEXT NOT NULL,
     launchId TEXT
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS draft_handoffs (
+    requestId TEXT PRIMARY KEY REFERENCES removal_requests(requestId),
+    localId TEXT NOT NULL REFERENCES cases(localId),
+    caseNumber TEXT NOT NULL,
+    operation TEXT NOT NULL CHECK(operation IN ('cancel','change')),
+    revision INTEGER NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS removal_reasons (
     requestId TEXT PRIMARY KEY REFERENCES removal_requests(requestId),
     reason TEXT NOT NULL CHECK(reason IN ('portal_details_unreadable','portal_details_mismatch','missing_confirmed_intervals'))

@@ -44,13 +44,14 @@ test("only seven complete single-status misses for the exact local draft offer a
     expect(await executeQuery(store, { category: "register", intent: "status", localId: noNumber },
       unexpected, unexpected)).toMatchObject({ status: "needs_input" });
     const partial = await executeQuery(store, query, async q => q.progress[0] === "退回" ? { total: 2, cases: [] } : empty, unexpected);
-    expect(partial).toMatchObject({ incompleteList: true });
+    expect(partial).toMatchObject({ incompleteList: true, coverage: { listComplete: false, checkedProgress: statuses.slice(0, 4), matchCount: 0 } });
     expect(partial).not.toHaveProperty("draft");
     await expect(executeQuery(store, query, async q => q.progress[0] === "申請撤案" ? unexpected() : empty, unexpected)).rejects.toThrow();
     for (const hit of statuses) {
       const match = await executeQuery(store, query, async q => q.progress[0] === hit ?
         { total: 1, cases: [{ caseNumber: query.caseNumber, progress: hit, rocSubmittedDate: hit === "未送審" ? null : "1151201" }] } : empty,
         async () => []);
+      expect(match).toMatchObject({ coverage: { checkedProgress: statuses.slice(0, statuses.indexOf(hit) + 1), matchCount: 1 } });
       expect(match).not.toHaveProperty("draft");
     }
     expect(store.read(id)).toEqual(before);
@@ -162,5 +163,68 @@ test("a concurrent change during platform searches invalidates the offer", async
     }, unexpected);
     expect(result).not.toHaveProperty("draft");
     expect(store.read(id)?.progress).toBe("審核中");
+  } finally { store.close(); }
+});
+
+for (const operation of ["cancel", "change"] as const) {
+  test(operation + " interrupted draft handoff can be reconciled once without resubmission", async ({}, info) => {
+    const file = info.outputPath("db");
+    const store = new CaseStore(file);
+    try {
+      const id = seed(store);
+      const request = crypto.randomUUID();
+      store.beginRemoval(request);
+      store.bindDraftHandoff(request, operation, id, query.caseNumber);
+      store.updateRemoval(request, "ready_for_review");
+      expect(store.deletionCandidate(id, query.caseNumber)?.handoff).toBeUndefined();
+      store.updateRemoval(request, "pending_verification");
+      expect(store.removalResult(request)).toMatchObject({ operation, reason: "deletion_unverified", caseNumber: query.caseNumber });
+      let approve = false;
+      const server = { elicitInput: async ({message}: {message: string}) =>
+        ({ action: !message.includes("補記") || approve ? "accept" : "decline" }) } as unknown as Server;
+      const signal = new AbortController().signal;
+      queryConnection(server).query = async () => ({
+        ...await executeQuery(store, query, async () => empty, unexpected), source: "portal",
+      });
+      const check = async () => (await callQuery(server, true, query, 1, signal)).structuredContent!;
+      const offer = await check();
+      expect(offer).toMatchObject({ operation, coverage: { listComplete: true, matchCount: 0, checkedProgress: statuses } });
+      const apply = async (ticket: unknown) => (await callRemoval(server, true, "bbgu_cancel",
+        { caseNumber: query.caseNumber, manualDeletionId: ticket, confirmRecheck: true },
+        2, signal, () => new CaseStore(file))).structuredContent?.status;
+      expect(await apply(offer.manualDeletionId)).toBe("not_applied");
+      expect(store.read(id)?.progress).toBe("未送審");
+      approve = true;
+      const ticket = (await check()).manualDeletionId;
+      expect(await apply(ticket)).toBe("deletion_verified");
+      expect(await apply(ticket)).toBe("needs_verification");
+      expect(store.removalResult(request)).toMatchObject({
+        status: operation === "change" ? "removed_registration_pending" : "deleted", launchId: undefined,
+      });
+      expect(store.findOpenRegistrations(intervals)).toEqual([]);
+      expect(store.read(id)?.events.filter(e => e.result === "rechecked:已刪除")).toHaveLength(1);
+    } finally { store.close(); }
+  });
+}
+
+test("a later handoff or changed receipt invalidates prior deletion evidence", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("db"));
+  try {
+    const id = seed(store);
+    const first = crypto.randomUUID();
+    const second = crypto.randomUUID();
+    store.beginRemoval(first);
+    store.bindDraftHandoff(first, "cancel", id, query.caseNumber);
+    store.updateRemoval(first, "pending_verification");
+    const check = await executeQuery(store, query, async () => empty, unexpected);
+    if (!("draft" in check) || !check.draft) throw Error("missing draft");
+    store.beginRemoval(second);
+    store.bindDraftHandoff(second, "change", id, query.caseNumber);
+    store.updateRemoval(second, "pending_verification");
+    expect(() => store.recordManualDeletion(check.draft!)).toThrow("case_identity_conflict");
+    const latest = store.deletionCandidate(id, query.caseNumber)!;
+    store.updateRemoval(second, "approved_locked");
+    expect(() => store.recordManualDeletion(latest)).toThrow("case_identity_conflict");
+    expect(store.read(id)?.progress).toBe("未送審");
   } finally { store.close(); }
 });

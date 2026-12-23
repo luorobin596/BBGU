@@ -1,7 +1,7 @@
 ---
 name: cancel
 description: >-
-  使用者希望取消報備、先查再取消、刪除未送審的整筆報備支援申請，撤回審核中的整筆申請，或補記本人已在平台刪除的未送審案件時使用。
+  使用者希望處理報備支援整案刪除、申請撤案及本機刪除紀錄補記時使用。
 ---
 
 # Delete a Draft or Request Withdrawal
@@ -18,27 +18,24 @@ description: >-
 ## 3. Constraints
 
 - 已核准案件禁止變更、撤銷、註銷或刪除。
-- 只調整部分班次時轉交 change，保留其他班次。
-- 正式站只用具名 BBGU MCP 工具及本人核准表單。工具在同次登入核對平台，審核中查無才單查已核准。勿另開查詢或使用通用瀏覽器。
+- 刪除與撤案的單位是整筆申請，涵蓋案號下全部班次。
+- 正式站只用具名 BBGU MCP 工具及本人核准表單。工具在同次登入核對平台，審核中查無才單查已核准。操作進行中由同一工具完成查核。
 - accepted 只代表啟動。結果不明時禁止重送。
 
 ## 4. Workflow
 
-### Manual Deletion
+### Local Record Correction
 
-本人已自行在平台刪除時，走本機補記流程，結束後即停止。
-
-1. 尚未收到 manual_deletion_check 時，依 [Case Query 的查無核對](../case-query/SKILL.md#manual-deletion-check)查證並詢問本人。缺案號、查詢未完整或仍有平台紀錄時保留原案。
-2. 本人明確確認已自行刪除後，僅以原 caseNumber、manualDeletionId、confirmedManualDeletion=true 呼叫 `bbgu_cancel`，請本人另行核准本機補記。識別碼僅供工具使用，同一連線十分鐘內有效，新查詢會使舊證據失效。
-3. 僅 manual_deletion_recorded 時回覆案號、已刪除及原案歷史已保留。拒絕或中斷即停止，needs_verification 時先詢問是否重新核對。重新登錄另依本人要求正常查重。
+`bbgu_cancel` 的本機補記只更新原案、保留歷史並解除該案防重。必要條件為同案完整查無證據、有效的操作關聯或本人確認自行刪除，以及獨立的本機寫入核准。證據限同一連線十分鐘內使用，新查詢會取代舊證據。
+deletion_unverified 表示原操作已交接但結果未核實。deletion_verified 與 manual_deletion_recorded 表示補記完成。
 
 ### Portal Removal
 
 1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
-2. 本人要求刪除或撤案時，以 `bbgu_removal_lookup` 在本機定位原案。本人選定後沿用刪除或撤案意圖，重新定位唯一案件並核對資格。本人限定只查本機時，回報定位結果後停止。依第 5 節處理定位結果。
+2. `bbgu_removal_lookup` 提供本機原案定位。多筆由本人選定，操作前重新核對唯一原案及資格。
 3. 說明原案全部時段都會被移除。取得本人確認要移除整案後，呼叫 `bbgu_cancel` 並傳入原案條件。
 4. 收到 accepted 後保存 requestId。請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。
-5. 請本人保留視窗並回到對話告知結果。本人回覆後用原 requestId 呼叫 `bbgu_removal_result`。
+5. `bbgu_removal_result` 以 requestId 讀取本機操作回執。
 
 ## 5. Decision Rules
 
@@ -53,7 +50,7 @@ description: >-
 | started、ready_for_review | 仍在進行，等待本人操作 |
 | deleted | 已核實刪除 |
 | withdrawn | 已查到申請撤案 |
-| needs_confirmation、pending_verification、逾時或中斷 | 停下請本人核對，不能推定成功 |
+| needs_confirmation、pending_verification、逾時或中斷 | 操作結果尚未核實 |
 | session_busy | 讀取並依[共用忙碌提示](../references/session-busy.md)回覆，含 message 缺漏時的固定範本 |
 | session_recovery_required、needs_verification | 先核對原回執與專用視窗，勿重送 |
 | not_applied、host_unverified、failed | 停止並回報工具狀態 |

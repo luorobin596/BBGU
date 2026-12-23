@@ -3,7 +3,7 @@ import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import { CaseStore, type MissingDraft } from "../../records/store.js";
-import type { manualInput } from "../../workflows/manual-deletion.js";
+import { progressScope, type manualInput } from "../../workflows/manual-deletion.js";
 import { toolResult } from "../tool-result.js";
 
 type Session = { pending?: { id: string; draft: MissingDraft; expires: number } };
@@ -21,7 +21,9 @@ export function startDeletionCheck(server: Server) {
     setTimeout(() => { delete session.pending; }, 600_000).unref();
     return toolResult({ status: "manual_deletion_check", source: "portal", manualDeletionId: id,
       caseNumber: draft.caseNumber, intervals: draft.intervals,
-      message: "平台各進度均查無此案。請問您是否已自行在政府平台刪除這筆未送審案件？" });
+      coverage: { checkedProgress: progressScope, matchCount: 0, listComplete: true },
+      ...(draft.handoff && { operation: draft.handoff.operation }),
+      message: "平台各進度均查無此案，本機尚未補記。" });
   };
 }
 
@@ -30,12 +32,13 @@ export async function confirmManualDeletion(server: Server, input: z.infer<typeo
   const session = sessions.get(server);
   const evidence = session?.pending;
   if (!session || !evidence || evidence.id !== input.manualDeletionId ||
-      evidence.draft.caseNumber !== input.caseNumber || !input.confirmedManualDeletion) return stale();
+      evidence.draft.caseNumber !== input.caseNumber || Boolean(evidence.draft.handoff) !== ("confirmRecheck" in input)) return stale();
   delete session.pending;
   const { draft, expires } = evidence;
   if (signal.aborted || expires <= Date.now()) return stale();
   try {
     const message = [
+      draft.handoff ? "先前已交接原案刪除，平台各進度均查無此案。是否核准僅將本機原案補記為「已刪除」？" :
       "您已確認自行在平台刪除此案。是否核准僅將 BBGU 本機原案補記為「已刪除」？",
       "保留歷史並解除此案的防重限制，不會操作政府平台或重新登錄。",
       "案件編號 " + draft.caseNumber,

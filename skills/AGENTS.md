@@ -19,3 +19,8 @@
 SKILL.md 的八個章節依序為 Objective、Inputs、Constraints、Workflow、Decision Rules、Resources、Verification、Output and Handoff。
 核心判斷及人工停點留在主文件。共用細節放在 skills/references/，專屬細節放在各 Skill 的 references/。
 累積容易誤判的案例後再增設範例文件。新增參考文件時同步更新[封裝清單](../scripts/package-preflight.mjs)與[測試](../tests/package-preflight.spec.ts)。
+
+## Conversation Design
+
+所有 Skill 正面描述業務目的、可用證據、操作能力及授權界線。Agent 結合最新意圖、前文與工具結果決定追問、工具組合及說明方式，只補問影響決策的缺項。Skill 的選用、切換和追問時機由 Agent 自主決定。情境與對話範例放在驗收文件。各 Skill 僅記載自身業務知識、工具契約、核准條件及必要的人工停點。
+MCP 提供可區分的事實與不確定原因，程式驗證目標、證據效期、資格與寫入授權。跨任務驗收使用多種自然語句及上下文，檢查工具紀錄、事實正確性和副作用，允許等義回覆。

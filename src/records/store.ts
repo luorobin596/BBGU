@@ -21,6 +21,7 @@ export interface Interval {
 }
 
 export type MissingDraft = {
+  handoff?: { requestId: string; operation: "cancel" | "change" };
   localId: string; caseNumber: string; intervals: Interval[]; revision: number; lastCheckedAt: string | null;
 };
 
@@ -329,9 +330,18 @@ export class CaseStore {
     });
   }
 
+  bindDraftHandoff(requestId: string, operation: "cancel" | "change", localId: string, caseNumber: string) {
+    this.#db.prepare(`INSERT INTO draft_handoffs(requestId,operation,localId,caseNumber,revision)
+      SELECT ?,?,localId,caseNumber,(SELECT max(id) FROM events WHERE localId=c.localId)
+      FROM cases c WHERE localId=? AND caseNumber=? AND progress='未送審' AND submittedDate IS NULL`)
+      .run(requestId, operation, localId, caseNumber);
+  }
+
   removalResult(requestId: string) {
-    const row = this.#db.prepare("SELECT status,launchId,reason FROM removal_requests LEFT JOIN removal_reasons USING(requestId) WHERE requestId=?").get(requestId);
+    const row = this.#db.prepare("SELECT status,launchId,reason,operation,caseNumber FROM removal_requests LEFT JOIN removal_reasons USING(requestId) LEFT JOIN draft_handoffs USING(requestId) WHERE requestId=?").get(requestId);
     return row ? { status: String(row.status), launchId: row.launchId ?? undefined,
+      ...(row.operation ? { operation: row.operation, caseNumber: row.caseNumber,
+        ...(row.status === "pending_verification" ? { reason: "deletion_unverified" } : {}) } : {}),
       ...(row.reason ? { reason: row.reason } : {}) } : { status: "not_found" };
   }
 
@@ -343,7 +353,12 @@ export class CaseStore {
     if (!row?.revision) return;
     const intervals = this.#db.prepare(`SELECT institutionCode,startAt,endAt FROM intervals
       WHERE localId=? AND source='prefill' ORDER BY startAt,endAt,institutionCode`).all(localId) as unknown as Interval[];
-    if (intervals.length) return { localId, caseNumber, revision: Number(row.revision), lastCheckedAt: row.lastCheckedAt as string | null, intervals };
+    const last = this.#db.prepare(`SELECT h.requestId,h.operation,h.revision,r.status FROM draft_handoffs h
+      JOIN removal_requests r USING(requestId) WHERE h.localId=? AND h.caseNumber=?
+      ORDER BY h.rowid DESC LIMIT 1`).get(localId, caseNumber);
+    const handoff = last?.status === "pending_verification" && last.revision === row.revision
+      ? { requestId: String(last.requestId), operation: last.operation as "cancel" | "change" } : undefined;
+    if (intervals.length) return { localId, caseNumber, ...(handoff && { handoff }), revision: Number(row.revision), lastCheckedAt: row.lastCheckedAt as string | null, intervals };
   }
 
   deletionCandidate(localId: string, caseNumber: string) {
@@ -354,15 +369,22 @@ export class CaseStore {
     return this.transaction(() => {
       const { localId, caseNumber } = expected;
       const current = this.draftSnapshot(localId, caseNumber);
-      if (!current || current.revision !== expected.revision || current.lastCheckedAt !== expected.lastCheckedAt ||
+      if (!current || current.handoff?.requestId !== expected.handoff?.requestId ||
+          current.handoff?.operation !== expected.handoff?.operation || current.revision !== expected.revision || current.lastCheckedAt !== expected.lastCheckedAt ||
           !sameIntervals(current.intervals, expected.intervals))
         throw Error("case_identity_conflict");
       const at = this.now().toISOString();
       this.#db.prepare("UPDATE cases SET progress='已刪除',lastCheckedAt=? WHERE localId=?").run(at, localId);
-      this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,'manual:已刪除')").run(localId, at);
+      const { handoff } = current;
+      if (handoff) {
+        const status = handoff.operation === "change" ? "removed_registration_pending" : "deleted";
+        this.#db.prepare("UPDATE removal_requests SET status=? WHERE requestId=?").run(status, handoff.requestId);
+      }
+      this.#db.prepare("INSERT INTO events(localId,occurredAt,result) VALUES(?,?,?)")
+        .run(localId, at, handoff ? "rechecked:已刪除" : "manual:已刪除");
       const saved = this.#db.prepare("SELECT caseNumber,progress FROM cases WHERE localId=?").get(localId);
       if (saved?.caseNumber !== caseNumber || saved.progress !== "已刪除") throw Error("case_identity_conflict");
-      return { status: "manual_deletion_recorded", caseNumber, progress: saved.progress, intervals: current.intervals };
+      return { status: handoff ? "deletion_verified" : "manual_deletion_recorded", caseNumber, progress: saved.progress, intervals: current.intervals };
     });
   }
 

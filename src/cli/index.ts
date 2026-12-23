@@ -85,7 +85,8 @@ async function offerManualDeletion(result: unknown, active?: Terminal) {
   const terminal = active ?? createInterface({ input: process.stdin, output: process.stderr });
   const signal = AbortSignal.timeout(55_000);
   try {
-    if (await terminal.question("您已自行在平台刪除此案嗎？輸入「是」確認：", { signal }) !== "是") return;
+    if (draft.handoff) console.log("先前已交接刪除操作，補記僅更新原案，不會重新登錄。");
+    else if (await terminal.question("您已自行在平台刪除此案嗎？輸入「是」確認：", { signal }) !== "是") return;
     for (const i of draft.intervals) console.error(i.institutionCode, i.startAt, i.endAt);
     if (await terminal.question("僅補記本機已刪除並解除此案防重。輸入原案號核准：", { signal }) !== draft.caseNumber || signal.aborted) return;
     const store = new CaseStore();

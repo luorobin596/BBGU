@@ -134,6 +134,8 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
           return [...matches][0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
         });
         await services.handoffRemoval(page, plan, names, source);
+        if (requestId && progress === "未送審" && known)
+          store.bindDraftHandoff(requestId, command, known.localId, caseNumber);
         report("ready_for_review");
         if (!await services.waitForRemoval(page)) return;
       } finally {

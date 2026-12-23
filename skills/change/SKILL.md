@@ -18,20 +18,20 @@ description: >-
 ## 3. Constraints
 
 - 已核准案件禁止變更、撤銷、註銷或刪除。
-- 勿另行呼叫刪除或登錄。缺少替換時段時，先釐清需求，不得改為整案撤案。
-- 正式站只用具名 BBGU MCP 工具及本人核准表單。工具在同次登入核對平台，審核中查無才單查已核准。勿另開查詢或使用通用瀏覽器。
+- 變更進行中由同一工具負責移除與重登。缺少替換時段時，先釐清需求，不得改為整案撤案。
+- 正式站只用具名 BBGU MCP 工具及本人核准表單。工具在同次登入核對平台，審核中查無才單查已核准。操作進行中由同一工具完成查核。
 - accepted 只代表啟動。結果不明時禁止重送。
 
 ## 4. Workflow
 
 1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
-2. 本人要求變更時，以 `bbgu_removal_lookup` 在本機定位原案。本人選定後沿用變更意圖，重新定位唯一案件並核對資格。本人限定只查本機時，回報定位結果後停止。依第 5 節處理定位結果。
+2. `bbgu_removal_lookup` 提供本機原案定位。多筆由本人選定，操作前重新核對唯一原案及資格。
 3. 說明原案全部時段都會被移除。說明重登需本人另行確認送件。核對新舊班次並取得本人確認後，呼叫 `bbgu_change`，傳原案條件與 `changes`。
    - 每項 `original` 包含 institutionCode、startAt、endAt（臺灣時間 YYYY-MM-DDTHH:mm）。
    - 每項 `replacement` 包含 code、name 及 times 內一組 startDate、endDate、startTime、endTime（YYYY-MM-DD、HHmm）。
    - 其他機構可用 institutions 陣列補 code 和 name。
 4. 收到 accepted 後保存 requestId。請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。
-5. 請本人保留視窗並回到對話告知結果。本人回覆後用原 requestId 呼叫 `bbgu_removal_result`。
+5. `bbgu_removal_result` 以 requestId 讀取本機操作回執。
 
 ## 5. Decision Rules
 
@@ -48,7 +48,7 @@ description: >-
 | withdrawn | 已查到申請撤案 |
 | removed_registration_pending | 原案已移除，重登待核對，切勿重做移除 |
 | registration_preview | 請本人核對預覽，自行送件或保留草稿，依第 8 節追蹤結果 |
-| needs_confirmation、pending_verification、逾時或中斷 | 停下請本人核對，不能推定成功 |
+| needs_confirmation、pending_verification、逾時或中斷 | 操作結果尚未核實 |
 | session_busy | 讀取並依[共用忙碌提示](../references/session-busy.md)回覆，含 message 缺漏時的固定範本 |
 | session_recovery_required、needs_verification | 先核對原回執與專用視窗，勿重送 |
 | not_applied、host_unverified、failed | 停止並回報工具狀態 |
@@ -66,7 +66,7 @@ description: >-
 
 ## 8. Output and Handoff
 
-分開說明原案移除與重登結果。deleted 或 withdrawn 只完成第一段，請本人保留視窗等候重登。
+原案移除與重登是兩項獨立結果。deleted 或 withdrawn 僅證明第一段完成。
 出現重登預覽時詢問「送出申請後請回來告訴我。你有成功送出申請了嗎？」
 本人明確回覆後，用結果的 launchId、group 1 呼叫 `bbgu_register_report`。已送出填 progress「審核中」，暫不送出填「未送審」。本人核准且收到 recorded 才回報已記錄。
 

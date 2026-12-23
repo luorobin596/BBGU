@@ -1,3 +1,4 @@
+import { progressScope } from "./manual-deletion.js";
 import { caseSummary, type RegistrationRecord, type Summary } from "./case-summary.js";
 import { validateListQuery, type ListQuery, type inspectQueryPage } from "../browser/query.js";
 import { sameIntervals, type CaseStore, type Interval } from "../records/store.js";
@@ -130,7 +131,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     ? store.deletionCandidate(local.localId, local.caseNumber) : undefined;
   const review = !progress && local?.progress === "審核中";
   const requested = progress ?? (draft || intent === "discover" || intent === "status" || intent === "adopt" ?
-    ["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"] : review ? ["審核中", "已核准"] :
+    progressScope : review ? ["審核中", "已核准"] :
     local?.progress === "未送審" || local?.progress === "已核准" ? [local.progress] : active);
   const others = requested.filter(s => s !== "未送審");
   const groups = !progress && specific ? requested.map(s => [s]) :
@@ -142,6 +143,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   let complete = true;
   let missingDetails = 0;
   const unbound = local && !local.caseNumber;
+  const checkedProgress: string[] = [];
   for (const statuses of groups) {
     const result = await search({ ...query, progress: statuses });
     if (result.total !== result.cases.length || new Set(result.cases.map(row => row.caseNumber)).size !== result.total ||
@@ -150,6 +152,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       listComplete = false; complete = false;
       break;
     }
+    checkedProgress.push(...statuses);
     for (const row of result.cases) {
       report("同步本機案件進度");
       seen.add(row.caseNumber);
@@ -245,11 +248,12 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   }
   if (draft && listComplete && complete && !seen.size) {
     const current = store.deletionCandidate(draft.localId, draft.caseNumber);
-    if (current && current.revision === draft.revision && current.lastCheckedAt === draft.lastCheckedAt &&
+    if (current && current.handoff?.requestId === draft.handoff?.requestId && current.revision === draft.revision && current.lastCheckedAt === draft.lastCheckedAt &&
         sameIntervals(current.intervals, draft.intervals))
       return { status: "manual_deletion_check" as const, cases: [], draft };
   }
   const hasExternal = [...results.values()].some(row => row.verification === "candidate");
   return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
+    ...(draft && { coverage: { checkedProgress, matchCount: seen.size, listComplete } }),
     ...(!listComplete ? { incompleteList: true } : {}), cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
 }
