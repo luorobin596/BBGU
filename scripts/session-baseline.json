@@ -154,6 +154,13 @@
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#4b7b086-刪除中斷查證補驗"
+    },
+    {
+      "build": "c2c5172783e7d379fe61b0cc89e38bd5b12122d92ee00126a8bd78dc468747a4",
+      "payload": "91b1d8fd2e27ce6b5218356c41effa4657c56540f0150d25f32f7beaa33291cd",
+      "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#9418496-同案進度與查詢頁補驗"
     }
   ]
 }
