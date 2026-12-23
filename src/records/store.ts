@@ -442,13 +442,19 @@ export class CaseStore {
     return rows.map(row => this.read(String(row.localId))!);
   }
 
-  refreshAdoption(localId: string, caseNumber: string, progress: string, submittedDate: string | null) {
-    if ((progress === "未送審") !== (submittedDate === null)) return;
-    this.#db.prepare(`UPDATE cases SET progress=?,submittedDate=?,lastCheckedAt=?
-      WHERE localId=? AND caseNumber=? AND (submittedDate IS NULL OR submittedDate=?)
-      AND localId IN (SELECT localId FROM case_adoptions)
-      AND coalesce(progress,'') NOT IN ('已刪除','申請撤案')`)
-      .run(progress,submittedDate,this.now().toISOString(),localId,caseNumber,submittedDate);
+  // A list row establishes progress, never actual intervals or frequent-institution eligibility.
+  refreshRegistrationStatus(prior: CaseRow, progress: string, submittedDate: string | null) {
+    if (!prior.caseNumber || (progress === "未送審") !== (submittedDate === null)) return false;
+    const result = this.#db.prepare(`UPDATE cases SET progress=?,submittedDate=?,lastCheckedAt=?
+      WHERE category='register' AND localId=? AND caseNumber=? AND state=?
+      AND progress IS ? AND submittedDate IS ? AND lastCheckedAt IS ?
+      AND (submittedDate IS NULL OR submittedDate=?)
+      AND (state!='submitted' OR ? IS NOT NULL)
+      AND coalesce(progress,'') NOT IN ('已刪除','申請撤案')
+      AND (progress IS NOT '已核准' OR ?='已核准')`)
+      .run(progress, submittedDate, this.now().toISOString(), prior.localId, prior.caseNumber, prior.state,
+        prior.progress, prior.submittedDate, prior.lastCheckedAt, submittedDate, submittedDate, progress);
+    return result.changes === 1;
   }
 
   adoptionMatches(intervals: Interval[]) {

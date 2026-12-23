@@ -158,36 +158,37 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       seen.add(row.caseNumber);
       const known = store.findByNumber(row.caseNumber);
       const submittedDate = row.rocSubmittedDate ? portalSubmittedDate(row.rocSubmittedDate) : null;
-      if (!known?.detailSource && !unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
+      if (query.category !== "register" && !known?.detailSource && !unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
           (!startTime || (known.actual.length ? known.actual : known.prefill).some(shift => matchesShift(request, shift)))) {
         refreshCaseListProgress(store, query.category, [row]);
         const saved = store.read(known.localId)!;
         if (saved.progress === row.progress) { results.set(saved.localId, summary(saved)); continue; }
       }
       const intervals = await details(row.caseNumber);
-      if (known?.detailSource && known.category === query.category) {
-        if (known.submittedDate && known.submittedDate !== submittedDate) {
-          complete = false;
-          results.set(known.localId, summary(known));
-          continue;
-        }
+      if (known?.category === "register" && query.category === "register" && !unbound && intent !== "adopt") {
         const prior = summary(known);
-        if (!intervals.length || !sameIntervals(prior.intervals, intervals)) {
+        if ((row.progress === "未送審") !== (submittedDate === null) ||
+            (known.submittedDate && known.submittedDate !== submittedDate) ||
+            known.progress === "已刪除" || known.progress === "申請撤案" ||
+            (known.progress === "已核准" && row.progress !== "已核准")) {
           complete = false;
-          if (!intervals.length) {
-            missingDetails++;
-            store.refreshAdoption(known.localId,row.caseNumber,row.progress,submittedDate);
-          }
-          results.set(known.localId, { ...prior, progress: row.progress, submittedDate,
-            ...(intervals.length ? { portalIntervals: intervals } : {}) });
+          results.set(known.localId, prior);
           continue;
         }
-        if (submittedDate && row.progress !== "未送審")
+        if (intervals.length && !sameIntervals(prior.intervals, intervals)) {
+          complete = false;
+          results.set(known.localId, { ...prior, portalIntervals: intervals });
+          continue;
+        }
+        if (!intervals.length || (!known.detailSource && (known.state === "submitted" || !submittedDate))) {
+          if (!prior.intervals.length || !store.refreshRegistrationStatus(known, row.progress, submittedDate)) {
+            complete = false;
+            continue;
+          }
+        } else if (submittedDate)
           store.syncSubmitted({ category: query.category, caseNumber: row.caseNumber, progress: row.progress, submittedDate, actual: intervals });
-        else if (!submittedDate && row.progress === "未送審" && !known.submittedDate)
-          store.syncDraft({ category: query.category, caseNumber: row.caseNumber }, intervals);
-        else { complete = false; continue; }
-        results.set(known.localId, summary(store.read(known.localId)!));
+        else store.syncDraft({ category: query.category, caseNumber: row.caseNumber }, intervals);
+        results.set(known.localId, { ...summary(store.read(known.localId)!), progressVerified: true });
         continue;
       }
       if (!intervals.length) {

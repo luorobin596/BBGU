@@ -47,16 +47,26 @@ test("only seven complete single-status misses for the exact local draft offer a
     expect(partial).toMatchObject({ incompleteList: true, coverage: { listComplete: false, checkedProgress: statuses.slice(0, 4), matchCount: 0 } });
     expect(partial).not.toHaveProperty("draft");
     await expect(executeQuery(store, query, async q => q.progress[0] === "申請撤案" ? unexpected() : empty, unexpected)).rejects.toThrow();
-    for (const hit of statuses) {
-      const match = await executeQuery(store, query, async q => q.progress[0] === hit ?
-        { total: 1, cases: [{ caseNumber: query.caseNumber, progress: hit, rocSubmittedDate: hit === "未送審" ? null : "1151201" }] } : empty,
-        async () => []);
-      expect(match).toMatchObject({ coverage: { checkedProgress: statuses.slice(0, statuses.indexOf(hit) + 1), matchCount: 1 } });
-      expect(match).not.toHaveProperty("draft");
-    }
     expect(store.read(id)).toEqual(before);
   } finally { store.close(); }
 });
+
+for (const hit of statuses) {
+  test("a single hit updates the original instead of offering deletion: " + hit, async ({}, info) => {
+    const store = new CaseStore(info.outputPath("db"));
+    try {
+      const id = seed(store);
+      const match = await executeQuery(store, query, async q => q.progress[0] === hit ?
+        { total: 1, cases: [{ caseNumber: query.caseNumber, progress: hit, rocSubmittedDate: hit === "未送審" ? null : "1151201" }] } : empty,
+        async () => []);
+      expect(match).toMatchObject({ status: "ok", coverage: {
+        checkedProgress: statuses.slice(0, statuses.indexOf(hit) + 1), matchCount: 1 } });
+      expect(match).not.toHaveProperty("draft");
+      expect(store.read(id)).toMatchObject({ progress: hit, submittedDate: hit === "未送審" ? null : "2026-12-01",
+        actual: [], prefill: intervals });
+    } finally { store.close(); }
+  });
+}
 
 test("MCP hands off an opaque one-use offer, reads back the original and unblocks only that case", async ({ }, info) => {
   const file = info.outputPath("db");

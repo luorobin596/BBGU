@@ -1,7 +1,7 @@
 import type { CaseStore, Interval } from "../records/store.js";
 
 export type RegistrationRecord = NonNullable<ReturnType<CaseStore["read"]>>;
-export type Summary = { localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
+export type Summary = { progressVerified?: true; localId?: string; caseNumber: string | null; progress: string; submittedDate: string | null;
   intervals: Interval[]; detailSource?: "user" | "platform" | "local"; institutionNames?: (string | null)[]; portalIntervals?: Interval[]; verification: "known" | "candidate" | "incomplete" };
 
 export function caseSummary(store: CaseStore, record: RegistrationRecord): Summary {

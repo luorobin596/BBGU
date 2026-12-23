@@ -1,3 +1,4 @@
+import { executeQuery } from "../src/workflows/query-command";
 import { runRemoval } from "../src/cli/removal";
 import { parseRemoval } from "../src/workflows/removal-input";
 import { runRegistration } from "../src/workflows/register";
@@ -176,9 +177,16 @@ for (const source of ["native", "user", "platform"] as const)
 test("CLI change keeps one context and re-registers only after verified removal: " + source, async ({}, info) => {
   const file = info.outputPath("cases.sqlite");
   const store = new CaseStore(file);
-  const localId = source === "native" ? store.syncDraft({ category: "register", ...selection }, intervals)
+  const localId = source === "native" ? store.prepare("register", intervals)
     : store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals,
       intervals.map(() => "測試機構"), source);
+  if (source === "native") {
+    store.recordPreview(localId, selection.caseNumber);
+    store.mark(localId, "pending_verification");
+  }
+  const checked = await executeQuery(store, { category: "register", ...selection, intent: "status" },
+    async () => ({ total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] }), async () => []);
+  expect(checked).toMatchObject({ status: "ok", cases: [{ localId, progressVerified: true }] });
   store.close();
   let sessions = 0;
   let confirmed = false;
@@ -227,3 +235,55 @@ test("CLI change keeps one context and re-registers only after verified removal:
     expect(reopened.reportRegistration(results[2].launchId!, 1, "審核中")).toMatchObject({ status: "recorded", progress: "審核中" });
   } finally { reopened.close(); }
 });
+
+for (const source of ["local", "user"] as const) {
+  test("exact draft status survives reopen and authorizes original lookup: " + source, async ({}, info) => {
+    const file = info.outputPath("cases.sqlite");
+    const open = () => new CaseStore(file);
+    const store = open();
+    const localId = source === "local" ? store.prepare("register", intervals) :
+      store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals, intervals.map(() => "測試機構"), source);
+    const search = async () => ({ total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] });
+    try {
+      if (source === "local") {
+        store.recordPreview(localId, selection.caseNumber);
+        store.mark(localId, "pending_verification");
+        expect(store.read(localId)?.progress).toBeNull();
+      }
+      const result = await executeQuery(store, { category: "register", ...selection, intent: "status", forceRefresh: true },
+        search, async () => []);
+      expect(result).toMatchObject({ status: "ok", cases: [{ localId, progress: "未送審", submittedDate: null,
+        detailSource: source, intervals }] });
+      expect(result).not.toHaveProperty("missingDetails");
+    } finally { store.close(); }
+    const lookup = await callRemoval({} as never, true, "bbgu_removal_lookup", { ...selection, localId },
+      1, new AbortController().signal, open);
+    expect(lookup.structuredContent).toMatchObject({ status: "located", localId, progress: "未送審" });
+    const reopened = open();
+    try {
+      expect(reopened.read(localId)).toMatchObject({ progress: "未送審", lastCheckedAt: expect.any(String), prefill: intervals, actual: [] });
+      expect(reopened.findOpenRegistrations(intervals)).toContain(localId);
+      expect((await locateCancellationTarget(reopened, { ...selection, localId }, search)).status).toBe("located");
+    } finally { reopened.close(); }
+    const requestId = crypto.randomUUID();
+    const replies: string[] = [];
+    const page = { setDefaultTimeout() {} };
+    await runRemoval("cancel", { ...selection, localId, progress: "未送審" },
+      reply => replies.push(reply.status), requestId, {
+        createStore: open,
+        openSession: async () => ({ context: { pages: () => [page] }, closed: Promise.resolve() }) as never,
+        createPortalNavigator: () => async () => {},
+        inspectQueryPage: search,
+        readSupportIntervals: async () => [],
+        handoffRemoval: async (_, plan) => { expect(plan.affected).toEqual(intervals); },
+        waitForRemoval: async () => false,
+        runRegisterCommand: async () => { throw Error("unexpected registration"); },
+      });
+    expect(replies).toEqual(["ready_for_review", "pending_verification"]);
+    const after = open();
+    try {
+      expect(after.deletionCandidate(localId, selection.caseNumber)?.handoff).toEqual({ requestId, operation: "cancel" });
+      expect(after.read(localId)?.progress).toBe("未送審");
+    } finally { after.close(); }
+  });
+}

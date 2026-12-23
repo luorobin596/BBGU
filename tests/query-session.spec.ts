@@ -51,7 +51,7 @@ test("portal summary retains local draft fields without promoting them to actual
     store.bindPreviewDraft(localId, "NO1");
     const result = await executeQuery(store, { category: "register", caseNumber: "NO1", intent: "status" },
       async () => listing("未送審"), async () => []);
-    expect(result.cases).toEqual([{ localId, caseNumber: "NO1", progress: "未送審", submittedDate: null,
+    expect(result.cases).toEqual([{ localId, progressVerified: true, caseNumber: "NO1", progress: "未送審", submittedDate: null,
       detailSource: "local", verification: "incomplete", institutionNames: ["測試機構"], intervals: [shift] }]);
     expect(store.read(localId)?.actual).toEqual([]);
   } finally { store.close(); }
@@ -232,4 +232,30 @@ test("compiled CLI worker receives two IPC queries then hands the connection to 
     expect(await connection.remove("cancel", "REQUEST", {})).toBe(true);
     expect(connection.reusable).toBe(false);
   } finally { connection.close(); }
+});
+
+test("bound preview rejects conflicting or stale evidence and retains the approval lock", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("bound.sqlite"), now);
+  try {
+    const id = store.prepare("register", [shift]);
+    store.recordPreview(id, "NO1");
+    const query = { category: "register", caseNumber: "NO1", intent: "status" } as const;
+    const before = store.read(id)!;
+    const conflict = await executeQuery(store, query, async () => listing("未送審"),
+      async () => [{ ...shift, endAt: day + "T13:00" }]);
+    expect(conflict).toMatchObject({ status: "pending_verification", cases: [{ portalIntervals: expect.any(Array) }] });
+    expect(store.read(id)).toEqual(before);
+    for (const invalid of [listing("未送審", "OTHER"), { ...listing("未送審"), total: 2 },
+      { total: 1, cases: [{ caseNumber: "NO1", progress: "未送審", rocSubmittedDate: "1151213" }] }]) {
+      const reply = await executeQuery(store, query, async () => invalid, async () => []);
+      expect(reply.status).toBe("pending_verification");
+      expect(store.read(id)).toEqual(before);
+    }
+    const approved = await executeQuery(store, query,
+      async q => q.progress[0] === "已核准" ? listing("已核准") : empty, async () => []);
+    expect(approved).toMatchObject({ status: "ok", cases: [{ progressVerified: true, progress: "已核准" }] });
+    expect(store.refreshRegistrationStatus(before, "未送審", null)).toBe(false);
+    await executeQuery(store, query, async () => listing("未送審"), async () => []);
+    expect(store.read(id)).toMatchObject({ progress: "已核准", submittedDate: "2026-12-13", actual: [] });
+  } finally { store.close(); }
 });
