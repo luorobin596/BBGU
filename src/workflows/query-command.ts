@@ -143,6 +143,10 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   let complete = true;
   let missingDetails = 0;
   const unbound = local && !local.caseNumber;
+  // Bind the list-only update to the snapshot from before the portal request.
+  const statusOnly = intent === "status" || (!intent && !startTime && (localId || request.caseNumber));
+  const statusTarget = statusOnly && local?.category === "register" && local.caseNumber === query.caseNumber
+    && query.caseNumber ? local : undefined;
   const checkedProgress: string[] = [];
   for (const statuses of groups) {
     const result = await search({ ...query, progress: statuses });
@@ -156,7 +160,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     for (const row of result.cases) {
       report("同步本機案件進度");
       seen.add(row.caseNumber);
-      const known = store.findByNumber(row.caseNumber);
+      const known = statusTarget ?? store.findByNumber(row.caseNumber);
       const submittedDate = row.rocSubmittedDate ? portalSubmittedDate(row.rocSubmittedDate) : null;
       if (query.category !== "register" && !known?.detailSource && !unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
           (!startTime || (known.actual.length ? known.actual : known.prefill).some(shift => matchesShift(request, shift)))) {
@@ -164,7 +168,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
         const saved = store.read(known.localId)!;
         if (saved.progress === row.progress) { results.set(saved.localId, summary(saved)); continue; }
       }
-      const intervals = await details(row.caseNumber);
+      const intervals = statusTarget ? [] : await details(row.caseNumber);
       if (known?.category === "register" && query.category === "register" && !unbound && intent !== "adopt") {
         const prior = summary(known);
         if ((row.progress === "未送審") !== (submittedDate === null) ||

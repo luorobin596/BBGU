@@ -50,7 +50,7 @@ test("portal summary retains local draft fields without promoting them to actual
     const localId = preview(store);
     store.bindPreviewDraft(localId, "NO1");
     const result = await executeQuery(store, { category: "register", caseNumber: "NO1", intent: "status" },
-      async () => listing("未送審"), async () => []);
+      async () => listing("未送審"), async () => { throw Error("unexpected detail read"); });
     expect(result.cases).toEqual([{ localId, progressVerified: true, caseNumber: "NO1", progress: "未送審", submittedDate: null,
       detailSource: "local", verification: "incomplete", institutionNames: ["測試機構"], intervals: [shift] }]);
     expect(store.read(localId)?.actual).toEqual([]);
@@ -241,7 +241,7 @@ test("bound preview rejects conflicting or stale evidence and retains the approv
     store.recordPreview(id, "NO1");
     const query = { category: "register", caseNumber: "NO1", intent: "status" } as const;
     const before = store.read(id)!;
-    const conflict = await executeQuery(store, query, async () => listing("未送審"),
+    const conflict = await executeQuery(store, { ...input, intent: "discover" }, async () => listing("未送審"),
       async () => [{ ...shift, endAt: day + "T13:00" }]);
     expect(conflict).toMatchObject({ status: "pending_verification", cases: [{ portalIntervals: expect.any(Array) }] });
     expect(store.read(id)).toEqual(before);
@@ -257,5 +257,20 @@ test("bound preview rejects conflicting or stale evidence and retains the approv
     expect(store.refreshRegistrationStatus(before, "未送審", null)).toBe(false);
     await executeQuery(store, query, async () => listing("未送審"), async () => []);
     expect(store.read(id)).toMatchObject({ progress: "已核准", submittedDate: "2026-12-13", actual: [] });
+  } finally { store.close(); }
+});
+
+test("list status cannot overwrite a concurrent change to the bound preview", async ({}, info) => {
+  const store = new CaseStore(info.outputPath("concurrent.sqlite"), now);
+  try {
+    const id = store.prepare("register", [shift]);
+    store.recordPreview(id, "NO1");
+    const result = await executeQuery(store, { category: "register", localId: id, intent: "status" },
+      async () => {
+        expect(store.reportPreview(id, "審核中").status).toBe("recorded");
+        return listing("未送審");
+      }, async () => { throw Error("unexpected detail read"); });
+    expect(result.status).toBe("pending_verification");
+    expect(store.read(id)?.progress).toBe("審核中");
   } finally { store.close(); }
 });

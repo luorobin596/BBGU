@@ -73,7 +73,8 @@ test("bind only the selected preview, keep user evidence until exact platform co
     expect(store.read(first)?.caseNumber).toBeNull();
     expect(store.read(second)?.detailSource).toBe("user");
     expect((await run(offer(server))).structuredContent?.status).toBe("already_managed");
-    const query = (details: typeof shift[]) => executeQuery(store, { category: "register", intent: "status", caseNumber: "COMPARE" },
+    const query = (details: typeof shift[]) => executeQuery(store, { category: "register", intent: "discover",
+      dates: { from: "2026-12-28", to: "2026-12-28" } },
       async () => ({ total: 1, cases: [{ ...row, rocSubmittedDate: null }] }), async () => details);
     expect((await query([])).cases[0].detailSource).toBe("user");
     const changed = [{ ...shift, endAt: "2026-12-28T11:00" }];
@@ -112,4 +113,35 @@ test("new user-confirmed draft retains its intervals after a summary-only status
     expect(store.findByNumber("COMPARE")).toMatchObject({ progress: "審核中", submittedDate: "2026-12-28",
       detailSource: "user", prefill: [shift], actual: [], institutionNames: ["甲"] });
   } finally { store.close(); }
+});
+
+test("bound status never opens details and persists the list result on the same user-confirmed case", async ({}, info) => {
+  const open = () => new CaseStore(info.outputPath("status.sqlite"));
+  const store = open();
+  const id = store.adoptCase(row, [shift], ["甲"], "user");
+  const calls: string[][] = [];
+  let reads = 0;
+  try {
+    const reply = await executeQuery(store, { category: "register", caseNumber: row.caseNumber, intent: "status", forceRefresh: true },
+      async q => {
+        expect(q.caseNumber).toBe(row.caseNumber);
+        calls.push(q.progress);
+        return q.progress[0] === "未送審" ? { total: 0, cases: [] } :
+          { total: 1, cases: [{ caseNumber: row.caseNumber, progress: "審核中", rocSubmittedDate: "1151225" }] };
+      }, async () => {
+        reads++;
+        throw Object.assign(Error("unexpected detail read"), { name: "TimeoutError" });
+      });
+    expect(reads).toBe(0);
+    expect(calls).toEqual([["未送審"], ["審核中"]]);
+    expect(reply).toMatchObject({ status: "ok", cases: [{ localId: id, progressVerified: true,
+      progress: "審核中", submittedDate: "2026-12-25", intervals: [shift], detailSource: "user" }] });
+  } finally { store.close(); }
+  const reopened = open();
+  try {
+    expect(reopened.matchingRegistrations({ caseNumber: row.caseNumber })).toMatchObject([{
+      localId: id, progress: "審核中", submittedDate: "2026-12-25", detailSource: "user",
+      prefill: [shift], actual: [], institutionNames: ["甲"], lastCheckedAt: expect.any(String),
+    }]);
+  } finally { reopened.close(); }
 });
