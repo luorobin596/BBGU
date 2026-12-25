@@ -116,3 +116,12 @@
 - 實作版完整測試 219 通過、3 略過。安裝模組 60 項通過，包含同案清單進度更新、明細逾時替身零呼叫、重開讀回、更新衝突、納管、變更及刪除。正式站另驗。
 
 啟用後 enabled、verified、scope.eligible 均為 true，受信任宿主回報 inactive。
+
+## cba9534 共用移除流程補驗
+
+建置 d1eec94ee817d94edc18852ce16a797c2993c52d76d9dd800c58fefa49494d9e，封裝 570a0ee3b4dce22f4dd4436a69619100ea206114f23540d88999af75ab6fb74d，宿主 4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1。以 63572ef 重建比對前版封裝摘要一致。交付程式僅變更 cli/removal、workflows/cancellation-target，另更新建置綁定。市集硬連結自然歸零後還原 13 個內容一致的 Hono 檔案為 0644，兩副本摘要相同，安裝版程式與 Skill 共 76 檔符合專案。
+
+- 宿主、依賴、共用通訊、操作核准、隔離與視窗管理未變，沿用同宿主專案外隔離證據。專案內一般權限 4426 項 denied，allowed、unknown 均零，4 項 absent。啟用前 disabled / denied，離線 off。
+- 完整測試 222 通過、3 略過。安裝版以虛構資料補驗 61 項通過，涵蓋原案定位、核准鎖定與同步、跳過明細、單選與人工停點、變更重登及中斷核實。正式站 S4、S5 另驗。
+
+本人確認啟用後 enabled、verified、scope.eligible 均為 true，受信任宿主回報 inactive。
