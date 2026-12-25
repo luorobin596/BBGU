@@ -5,6 +5,16 @@ import { portalSubmittedDate, refreshCaseListProgress } from "./case-query.js";
 import type { OriginalSelection } from "./original-registration.js";
 
 type List = Awaited<ReturnType<typeof inspectQueryPage>>;
+
+// A verified approval locks the case even when its intervals are user-confirmed prefill.
+export function saveApproval(store: CaseStore, row: List["cases"][number]) {
+  const prior = store.findByNumber(row.caseNumber);
+  if (row.progress !== "已核准" || prior?.category !== "register" || !prior.submittedDate) return;
+  let date;
+  try { date = portalSubmittedDate(row.rocSubmittedDate); } catch { return; }
+  if (prior.submittedDate === date) store.refreshRegistrationStatus(prior, row.progress, date);
+}
+
 export async function locateCancellationTarget(store: CaseStore, selection: OriginalSelection,
   search: (query: ListQuery) => Promise<List>,
   readDetails?: (caseNumber: string) => Promise<Interval[]>) {
@@ -46,8 +56,8 @@ export async function locateCancellationTarget(store: CaseStore, selection: Orig
     if (state !== "submitted" || store.read(local.localId)?.caseNumber !== row.caseNumber)
       return { status: "needs_confirmation", candidate: row } as const;
   }
-  refreshCaseListProgress(store, "register", candidates);
   if (row.progress === "已核准") {
+    saveApproval(store, row);
     const saved = store.findByNumber(row.caseNumber);
     if (saved?.category !== "register" || saved.progress !== row.progress ||
         saved.submittedDate !== portalSubmittedDate(row.rocSubmittedDate))
@@ -56,6 +66,7 @@ export async function locateCancellationTarget(store: CaseStore, selection: Orig
       localId: local?.localId ?? saved.localId, progress: saved.progress, submittedDate: saved.submittedDate,
     } } as const;
   }
+  refreshCaseListProgress(store, "register", candidates);
   return { status: "located", candidate: row } as const;
 }
 
@@ -68,7 +79,7 @@ export async function verifyRemovalResult(store: CaseStore, caseNumber: string, 
     if (!total) continue;
     if (cases[0].caseNumber !== caseNumber || cases[0].progress !== status) return "pending_verification";
     if (status === "已核准") {
-      refreshCaseListProgress(store, "register", cases);
+      saveApproval(store, cases[0]);
       return "approved_locked";
     }
     return status === "申請撤案" ? "withdrawn" : "pending_verification";

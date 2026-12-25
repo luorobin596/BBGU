@@ -62,38 +62,58 @@ for (const source of ["user", "platform"] as const) {
 }
 
 for (const command of ["change", "cancel"] as const) {
-  for (const mode of ["missing", "match", "conflict", "unreadable", "unknown", "review"] as const) {
+  for (const mode of ["draft", "review", "conflict", "incomplete", "approved", "unknown", "unreadable"] as const) {
     test(command + " checks all shifts before handoff: " + mode, async ({}, info) => {
       const createStore = () => new CaseStore(info.outputPath("db"));
       const store = createStore();
-      const row = mode === "review" ? { ...draft, progress: "審核中", submittedDate: "2026-12-01" } : draft;
-      if (mode !== "unknown") store.adoptCase(row, [original], ["甲機構"], "user");
+      const bound = mode !== "unknown" && mode !== "unreadable";
+      const review = ["review", "conflict", "approved"].includes(mode);
+      const row = review ? { ...draft, progress: "審核中", submittedDate: "2026-12-01" } : draft;
+      if (bound) store.adoptCase(row, [original], ["甲機構"], "user");
       store.close();
-      let handoffs = 0, registrations = 0;
+      let handoffs = 0, registrations = 0, reads = 0, searches = 0;
       const page = { setDefaultTimeout() {} };
       await runRemoval(command, { caseNumber: draft.caseNumber, ...(command === "change" ? { changes } : {}) },
         () => {}, "request", {
           ...removalServices, createStore,
           openSession: async () => ({ context: { pages: () => [page] }, closed: Promise.resolve() } as never),
           createPortalNavigator: () => async () => {},
-          inspectQueryPage: async () => ({ total: 1, cases: [{ caseNumber: draft.caseNumber,
-            progress: row.progress, rocSubmittedDate: mode === "review" ? "1151201" : null }] }),
-          readSupportIntervals: async () => {
-            if (mode === "unreadable") throw Error("sensitive data");
-            return mode === "conflict" ? [overlap] : mode === "match" ? [original] : [];
+          inspectQueryPage: async (_, query) => {
+            searches++;
+            if (mode === "approved" && query.progress[0] === "審核中") return { total: 0, cases: [] };
+            return { total: mode === "incomplete" && searches === 2 ? 2 : 1, cases: [{
+              caseNumber: draft.caseNumber, progress: query.progress[0],
+              rocSubmittedDate: mode === "conflict" ? "1151202" : review ? "1151201" : null,
+            }] };
           },
-          handoffRemoval: async () => { handoffs++; },
+          readSupportIntervals: async () => {
+            reads++;
+            if (mode === "unreadable" || bound) throw Error("unavailable detail page");
+            return [];
+          },
+          handoffRemoval: async (_, plan, names, source) => {
+            expect(plan.action).toBe(review ? "withdraw" : "delete");
+            expect(plan.affected).toEqual([original]);
+            expect(names).toEqual(["甲機構"]);
+            expect(source).toBe("本人核實");
+            handoffs++;
+          },
           waitForRemoval: async () => false,
           runRegisterCommand: async () => { registrations++; },
         });
       const saved = createStore();
       try {
-        const reason = mode === "unknown" ? "missing_confirmed_intervals" : mode === "conflict"
-          ? "portal_details_mismatch" : mode === "unreadable" ? "portal_details_unreadable" : undefined;
-        expect(handoffs).toBe(reason ? 0 : 1);
+        expect(reads).toBe(bound ? 0 : 1);
+        expect(handoffs).toBe(mode === "draft" || mode === "review" ? 1 : 0);
         expect(registrations).toBe(0);
-        if (reason) expect(saved.removalResult("request")).toMatchObject({ status: "needs_confirmation", reason });
-        if (mode !== "unknown") expect(saved.findByNumber(row.caseNumber)).toMatchObject({ progress: row.progress, detailSource: "user" });
+        const receipt = saved.removalResult("request");
+        if (!bound) expect(receipt).toMatchObject({ status: "needs_confirmation",
+          reason: mode === "unknown" ? "missing_confirmed_intervals" : "portal_details_unreadable" });
+        if (mode === "approved") expect(receipt.status).toBe("approved_locked");
+        if (mode === "conflict") expect(receipt.status).toBe("needs_confirmation");
+        if (mode === "incomplete") expect(receipt.status).toBe("pending_verification");
+        if (bound) expect(saved.findByNumber(row.caseNumber)).toMatchObject({
+          progress: mode === "approved" ? "已核准" : row.progress, detailSource: "user" });
       } finally { saved.close(); }
     });
   }

@@ -4,7 +4,7 @@ import { openSession } from "../browser/session.js";
 import { inspectQueryPage, readSupportIntervals, type ListQuery } from "../browser/query.js";
 import { handoffRemoval, waitForRemoval } from "../browser/cancel.js";
 import { CaseStore, sameIntervals, type Interval, type RemovalReason } from "../records/store.js";
-import { locateCancellationTarget, verifyRemovalResult } from "../workflows/cancellation-target.js";
+import { locateCancellationTarget, saveApproval, verifyRemovalResult } from "../workflows/cancellation-target.js";
 import { prepareCancellation, type CancellationPlan } from "../workflows/cancel.js";
 import { prepareChange } from "../workflows/change.js";
 import { uniqueShifts, validInterval } from "../workflows/original-registration.js";
@@ -14,7 +14,7 @@ import { parseRegistration, parseSubmittedIntervals, resolveRegistration } from 
 import { runRegisterCommand } from "../workflows/register-command.js";
 import { parseLaunchInput } from "../workflows/register-launch-input.js";
 import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
-import { portalSubmittedDate, refreshCaseListProgress } from "../workflows/case-query.js";
+import { portalSubmittedDate } from "../workflows/case-query.js";
 
 export const removalServices = { openSession, createPortalNavigator, inspectQueryPage, readSupportIntervals,
   handoffRemoval, waitForRemoval, runRegisterCommand, createStore: () => new CaseStore() };
@@ -81,7 +81,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
       const approved = await search({ ...filter, progress: ["已核准"] });
       if (approved.total === 1 && approved.cases.length === 1 &&
           approved.cases[0].caseNumber === caseNumber && approved.cases[0].progress === "已核准") {
-        refreshCaseListProgress(store, "register", approved.cases);
+        saveApproval(store, approved.cases[0]);
         return report("approved_locked");
       }
     }
@@ -95,20 +95,28 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     const stop = (reason: RemovalReason) => publish({ status: "needs_confirmation", reason });
     if (progress === "未送審" ? rocSubmittedDate !== null : !rocSubmittedDate)
       return report("needs_confirmation");
-    let details: Interval[];
-    try {
-      details = await services.readSupportIntervals(page, caseNumber, "removal");
-    } catch {
-      return stop("portal_details_unreadable");
+    // A bound case is identified by the list, independently of the detail link.
+    let details: Interval[] = [];
+    if (known) {
+      if (!saved.length || !saved.every(validInterval) || !uniqueShifts(saved))
+        return stop("missing_confirmed_intervals");
+      const current = store.findByNumber(caseNumber);
+      if (!current || current.localId !== known.localId || current.progress !== progress ||
+          current.submittedDate !== (rocSubmittedDate ? portalSubmittedDate(rocSubmittedDate) : null) ||
+          !sameIntervals(saved, current.actual.length ? current.actual : current.prefill))
+        return report("needs_confirmation");
+    } else {
+      try {
+        details = await services.readSupportIntervals(page, caseNumber, "removal");
+      } catch {
+        return stop("portal_details_unreadable");
+      }
+      if (!details.length) return stop("missing_confirmed_intervals");
+      if (!details.every(validInterval) || !uniqueShifts(details))
+        return stop("portal_details_unreadable");
+      if (saved.length && !sameIntervals(saved, details))
+        return stop("portal_details_mismatch");
     }
-    if (!details.every(validInterval) || !uniqueShifts(details))
-      return stop("portal_details_unreadable");
-    if (details.length && saved.length && !sameIntervals(saved, details))
-      return stop("portal_details_mismatch");
-    // Only an exact, active, locally confirmed case can supply missing portal detail.
-    if (!details.length && (!record || record.caseNumber !== caseNumber || record.progress !== progress ||
-        !saved.length || !saved.every(validInterval) || !uniqueShifts(saved)))
-      return stop("missing_confirmed_intervals");
     const intervals = details.length ? details : saved;
     const source = details.length ? "平台核實" : record?.detailSource === "user" ? "本人核實"
       : record?.detailSource === "platform" ? "平台核實" : "本機登錄紀錄";
