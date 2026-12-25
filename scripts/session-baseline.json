@@ -161,6 +161,13 @@
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#9418496-同案進度與查詢頁補驗"
+    },
+    {
+      "build": "ff0c9e105c3aba29f551276fdba2ea04d38276ef640184cfcbdec270bbb45d89",
+      "payload": "2129790b71675eae7a8b34e9baf18b4d10f40b9b2b1333fa80c903f3df9b8437",
+      "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#63572ef-單筆進度清單補驗"
     }
   ]
 }

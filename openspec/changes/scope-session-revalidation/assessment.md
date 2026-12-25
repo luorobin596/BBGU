@@ -107,3 +107,12 @@
 - 完整回歸 217 通過、3 略過。安裝模組 54 項通過，含填表前有舊提示且送出時移除的虛構頁面、案號不符、已核准鎖定、同案缺明細寫回、重開定位、刪除交接及變更重登。未驗正式平台回應時序。正式對話查證及中斷補記待本人驗收。
 
 本人確認啟用後 enabled、verified、scope.eligible 均為 true，CLI 回覆 inactive。
+
+## 63572ef 單筆進度清單補驗
+
+由 a27a2f7 已驗封裝 91b1d8fd 更新。建置 ff0c9e105c3aba29f551276fdba2ea04d38276ef640184cfcbdec270bbb45d89，封裝 2129790b71675eae7a8b34e9baf18b4d10f40b9b2b1333fa80c903f3df9b8437，宿主 4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1。硬連結自然歸零後，市集 13 個相同 Hono 檔案由 0600 還原為 0644。市集與安裝摘要一致，安裝版程式及 Skill 76 檔與專案一致。
+
+- 交付程式僅變更 query-command。宿主與依賴摘要相同，共用通訊、授權、隔離、復原、Chrome 生命週期未變，沿用同宿主隔離證據。專案內一般權限 4426 項 denied，allowed、unknown 均零，4 項 absent。啟用前 disabled / denied，離線 off。
+- 實作版完整測試 219 通過、3 略過。安裝模組 60 項通過，包含同案清單進度更新、明細逾時替身零呼叫、重開讀回、更新衝突、納管、變更及刪除。正式站另驗。
+
+啟用後 enabled、verified、scope.eligible 均為 true，受信任宿主回報 inactive。
