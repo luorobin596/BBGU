@@ -24,7 +24,11 @@ const input = z.strictObject({
   institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
   candidateId: z.uuid().optional(), bindLocalId: z.uuid().optional(),
   institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
-  intent: z.enum(["status", "discover", "adopt"]).optional(), adoptIntervals: z.array(interval).min(1).max(100).optional(),
+  intent: z.enum(["status", "discover", "adopt"]).optional().describe(
+    "依對話已確定的操作方式填寫。status 用於向平台核對特定既有案件的進度，discover 用於依條件搜尋平台案件，adopt 用於將選定案件納入本機管理。" +
+    "僅提供日期詢問申請進度且查詢方式未明時，省略 intent，先比對本機紀錄。"
+  ),
+  adoptIntervals: z.array(interval).min(1).max(100).optional(),
 });
 const reply = z.union([queryFailure, missingReply, z.strictObject({
   status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
