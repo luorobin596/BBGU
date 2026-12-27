@@ -24,7 +24,7 @@ description: >-
 
 ## 4. Workflow
 
-1. 收到機構名稱、簡稱或地址時，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
+1. 依第 6 節核對目標機構。
 2. 查某日某機構某班時，傳同一天的 from、to、機構及 startTime、endTime（HH:mm）。只有班別名稱時以 `bbgu_settings_find_institution` 及 `bbgu_settings_find_shift` 核對，無法確認就請本人提供起訖。
 3. 先檢查工具描述，離線驗收時只依第 5 節處理虛構案件。正式查詢呼叫 `bbgu_case_query`，未指定進度時省略 progress，先比對本機。
    localOnly=true 限本機資料，依原條件比對，沿用已確認的機構代碼。

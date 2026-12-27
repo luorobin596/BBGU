@@ -161,7 +161,7 @@ test("both removal commands refuse approved cases without opening a browser", as
   try {
     for (const command of ["cancel", "change"] as const) {
       const message = request(command, { caseNumber: "DEMO", ...(command === "change" ? {
-        changes: [{ original: store.findByNumber("DEMO")!.actual[0], replacement: groups[0][0] }],
+        changes: [{ original: store.findByNumber("DEMO")!.actual[0], replacement: { ...groups[0][0], city: "臺北市", district: "中正區", kind: "medical" } }],
       } : {}) });
       await run(message, () => {});
       expect(store.removalResult(message.id).status).toBe("approved_locked");
@@ -244,7 +244,7 @@ test("change owns the session from draft removal through reapplication even afte
     },
   }));
   try {
-    const change = request("change", { localId, changes: [{ original, replacement: groups[0][0] }] });
+    const change = request("change", { localId, changes: [{ original, replacement: { ...groups[0][0], city: "臺北市", district: "中正區", kind: "medical" } }] });
     await manager.dispatch(change, record);
     expect(store.removalResult(change.id).status).toBe("registration_preview");
     await manager.dispatch(query(), record);

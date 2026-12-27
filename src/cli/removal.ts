@@ -172,24 +172,36 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
       const replacement = input.changes.find(item => sameShift(item.original, shift))?.replacement;
       if (replacement) return replacement;
       const code = shift.institutionCode;
-      const name = input.changes.find(item => item.replacement.code === code)?.replacement.name ??
-        input.institutions?.find(item => item.code === code)?.name ??
-        store.findInstitutions().find(item => item.code === code)?.name;
+      const supplied = input.institutions?.find(item => item.code === code) ??
+        input.changes.find(item => item.replacement.code === code)?.replacement;
+      const name = supplied?.name ?? store.findInstitutionByCode(code)?.name;
       if (!name) throw Error("missing_institution");
-      return { name, code, times: [{ startDate: shift.startAt.slice(0,10), startTime: shift.startAt.slice(11).replace(":", ""),
+      return { ...supplied, name, code, times: [{ startDate: shift.startAt.slice(0,10), startTime: shift.startAt.slice(11).replace(":", ""),
         endDate: shift.endAt.slice(0,10), endTime: shift.endAt.slice(11).replace(":", "") }] };
     });
-    const registration = parseLaunchInput({ groups: [visits(intervals)] });
+    // Freeze the complete target, including unchanged shifts, before any removal.
+    const targets = visits(intervals);
+    const groups = await resolveRegistration(parseRegistration(targets), store,
+      async () => { throw Error("missing_institution"); }, false);
+    if (groups.flat().some(v => !v.city || !v.district || !v.kind)) return report("needs_input");
+    const registration = parseLaunchInput({ groups: [targets.map(visit => {
+      const target = groups[0].find(item => item.code === visit.code)!;
+      return { ...target, times: visit.times };
+    })] });
     const next = parseRegistration(registration.groups[0]);
-    await resolveRegistration(next, store, async () => { throw Error("missing_institution"); }, false);
     const changed = await prepareChange({ caseNumber }, changes, { find, cancellation: remove,
       prepareRegistration: async shifts => {
         if (!shifts.every(shift => parseSubmittedIntervals(registration.groups[0]).some(item => sameShift(shift,item)))) return false;
         const launchId = randomUUID();
         const grant = store.registerLaunches.begin(launchId, registration.snapshot, Date.now() + 60000);
         if (!grant || !store.registerLaunches.accept(grant)) return false;
+        if (requestId) store.updateRemoval(requestId, "removed_registration_pending", launchId);
         let ready = false;
-        await services.runRegisterCommand(active.context, store, { input: next }, console.error, () => report("pending_verification"),
+        await services.runRegisterCommand(active.context, store, { input: next }, console.error,
+          (_error, stage) => {
+            store.registerLaunches.recordWorkflowStop(launchId, stage);
+            report("pending_verification");
+          },
           result => {
             if (result.status === "ready_for_review") {
               ready = true;
@@ -201,6 +213,7 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
       } });
     if (changed.status !== "ready_for_review") report(changed.status);
   } catch (error) {
+    if (!removed && error instanceof Error && error.message === "missing_institution") return report("needs_input");
     if (error instanceof Error && error.message === "institution_conflict") {
       output({ status: "institution_conflict" });
       return;

@@ -173,13 +173,14 @@ test("reapplication cannot silently lose an unchanged shift on overlap", async (
   } finally { store.close(); }
 });
 
-for (const source of ["native", "user", "platform"] as const)
+for (const source of ["native", "user", "platform", "stopped"] as const)
 test("CLI change keeps one context and re-registers only after verified removal: " + source, async ({}, info) => {
   const file = info.outputPath("cases.sqlite");
   const store = new CaseStore(file);
+  store.saveInstitution({ code: "DEMO", name: "測試機構", aliases: [], city: "臺北市", district: "中正區", category: "醫事機構" });
   const localId = source === "native" ? store.prepare("register", intervals)
     : store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals,
-      intervals.map(() => "測試機構"), source);
+      intervals.map(() => "測試機構"), source === "stopped" ? "user" : source);
   if (source === "native") {
     store.recordPreview(localId, selection.caseNumber);
     store.mark(localId, "pending_verification");
@@ -194,10 +195,13 @@ test("CLI change keeps one context and re-registers only after verified removal:
   const context = { pages: () => [page] };
   const open = async () => {};
   const results: { status: string; launchId?: string }[] = [];
+  const target = source === "user"
+    ? { code: "NEW", name: "乙診所", city: "臺中市", district: "西區", kind: "medical" }
+    : { code: "DEMO", name: "測試機構" };
   await runRemoval("change", { localId, changes: [{ original: intervals[0],
-    replacement: { code: "DEMO", name: "測試機構", times: [
+    replacement: { ...target, times: [
       { startDate: "2027-01-01", endDate: "2027-01-01", startTime: "1000", endTime: "1300" }] } }] },
-    reply => results.push(reply), undefined, {
+    reply => results.push(reply), "change-request", {
       createStore: () => new CaseStore(file),
       openSession: async () => { sessions++; return { context, closed: Promise.resolve() } as never; },
       createPortalNavigator: () => open,
@@ -214,11 +218,14 @@ test("CLI change keeps one context and re-registers only after verified removal:
       },
       waitForRemoval: async () => { confirmed = true; return true; },
       runRegisterCommand: async (session, records, command, _report, _failed, publish, launch, navigator) => {
+        if (source === "stopped") return _failed(Error("sensitive"), "篩選被支援機構（1/1）");
         expect(session).toBe(context);
         expect(navigator).toBe(open);
         expect(launch?.requireAll).toBe(true);
         if (!("input" in command)) throw Error("missing_input");
         expect(command.input[0]).toHaveLength(5);
+        expect(command.input[0][0]).toMatchObject(target);
+        expect(command.input[0][4]).toMatchObject({ code: "DEMO", city: "臺北市", district: "中正區", kind: "medical" });
         expect(command.input[0][0].times[0]).toMatchObject({ startTime: "1000", endTime: "1300" });
         expect(command.input[0][4].times[0]).toMatchObject({ startDate: "2027-01-05", startTime: "0900" });
         const id = records.prepare("register", intervals);
@@ -228,6 +235,16 @@ test("CLI change keeps one context and re-registers only after verified removal:
       },
     });
   expect(sessions).toBe(1);
+  if (source === "stopped") {
+    const stopped = new CaseStore(file);
+    try {
+      expect(stopped.removalResult("change-request")).toMatchObject({
+        status: "removed_registration_pending", step: "institution_filter", launchId: expect.any(String),
+      });
+      expect(stopped.read(localId)?.progress).toBe("已刪除");
+    } finally { stopped.close(); }
+    return;
+  }
   expect(results.map(item => item.status)).toEqual(["ready_for_review", "deleted", "registration_preview"]);
   const reopened = new CaseStore(file);
   try {
@@ -242,7 +259,7 @@ for (const source of ["local", "user"] as const) {
     const open = () => new CaseStore(file);
     const store = open();
     const localId = source === "local" ? store.prepare("register", intervals) :
-      store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals, intervals.map(() => "測試機構"), source);
+      store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals, intervals.map(() => "測試機構"), source === "stopped" ? "user" : source);
     const search = async () => ({ total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] });
     try {
       if (source === "local") {

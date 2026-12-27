@@ -85,17 +85,6 @@ export class CaseStore {
   findInstitutionShifts(code: string, name?: string) { return this.#institutions.findShifts(code, name); }
 
   // Only call with the two platform-verified latest successful Register submissions.
-  recordVerifiedLatestRegistrations(latest: string, previous: string) {
-    this.transaction(() => this.#institutions.recordVerifiedLatestRegistrations(latest, previous));
-  }
-
-  listFrequentInstitutionCodes() {
-    return this.transaction(() => {
-      this.#institutions.qualifyBySupportDays(this.now());
-      return this.#institutions.listFrequentCodes();
-    });
-  }
-
   private transaction<T>(operation: () => T, begin = "BEGIN IMMEDIATE"): T {
     this.#db.exec(begin);
     try {
@@ -312,7 +301,6 @@ export class CaseStore {
       }
       this.replaceIntervals(id, state === "submitted" ? "actual" : "prefill", intervals);
       this.recordEvent(id, state, at);
-      if (state === "submitted" && data.category === "register") this.#institutions.qualifyBySupportDays(now);
       return id;
     });
   }
@@ -356,7 +344,9 @@ export class CaseStore {
   removalResult(requestId: string) {
     const row = this.#db.prepare("SELECT status,launchId,reason,operation,caseNumber FROM removal_requests LEFT JOIN removal_reasons USING(requestId) LEFT JOIN draft_handoffs USING(requestId) WHERE requestId=?").get(requestId);
     const withdrawal = this.#db.prepare("SELECT operation,caseNumber FROM withdrawal_handoffs WHERE requestId=?").get(requestId);
-    return row ? { ...withdrawal, status: String(row.status), launchId: row.launchId ?? undefined,
+    const stop = row?.launchId && row.status === "removed_registration_pending"
+      ? this.#db.prepare("SELECT step FROM register_launch_stops WHERE localId=?").get(row.launchId) : undefined;
+    return row ? { ...withdrawal, ...stop, status: String(row.status), launchId: row.launchId ?? undefined,
       ...(row.operation ? { operation: row.operation, caseNumber: row.caseNumber,
         ...(row.status === "pending_verification" ? { reason: "deletion_unverified" } : {}) } : {}),
       ...(row.reason ? { reason: row.reason } : {}) } : { status: "not_found" };
@@ -459,7 +449,7 @@ export class CaseStore {
     return rows.map(row => this.read(String(row.localId))!);
   }
 
-  // A list row establishes progress, never actual intervals or frequent-institution eligibility.
+  // A list row establishes progress, never actual intervals.
   refreshRegistrationStatus(prior: CaseRow, progress: string, submittedDate: string | null) {
     if (!prior.caseNumber || (progress === "未送審") !== (submittedDate === null)) return false;
     const result = this.#db.prepare(`UPDATE cases SET progress=?,submittedDate=?,lastCheckedAt=?

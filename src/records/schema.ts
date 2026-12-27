@@ -50,9 +50,6 @@ export const schema = `
     endTime TEXT NOT NULL,
     PRIMARY KEY (institutionCode, name)
   ) STRICT;
-  CREATE TABLE IF NOT EXISTS frequent_institutions (
-    institutionCode TEXT PRIMARY KEY
-  ) STRICT;
   CREATE TABLE IF NOT EXISTS setting_requests (
     id TEXT PRIMARY KEY,
     payload TEXT NOT NULL,

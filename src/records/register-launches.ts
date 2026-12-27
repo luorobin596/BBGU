@@ -50,11 +50,16 @@ export class RegisterLaunchRecords {
 
   recordWorkflowStop(localId: string, stage?: string) {
     const step = stage === "核對預覽確認提示" ? "preview_confirmation" :
-      stage === "確認已到達人工預覽" ? "preview_arrival" : "registration";
+      stage === "確認已到達人工預覽" ? "preview_arrival" :
+      stage?.startsWith("篩選被支援機構") ? "institution_filter" :
+      /^(開啟機構搜尋選單|輸入機構名稱或代碼|核對並選取唯一機構候選)/.test(stage ?? "") ? "institution_search" :
+      stage?.includes("新增被支援機構") ? "institution_add" :
+      /時間輸入|輸入支援|儲存機構時段/.test(stage ?? "") ? "time_input" : "registration";
     this.recordStop(localId, step, "workflow_stopped");
   }
 
-  recordStop(localId: string, step: "chrome_launch" | "registration" | "preview_confirmation" | "preview_arrival",
+  recordStop(localId: string, step: "chrome_launch" | "registration" | "preview_confirmation" | "preview_arrival" |
+    "institution_filter" | "institution_search" | "institution_add" | "time_input",
     code: "session_in_use" | "browser_unavailable" | "workflow_stopped") {
     this.db.prepare(`
       INSERT INTO register_launch_stops (localId, step, code)

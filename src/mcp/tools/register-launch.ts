@@ -30,7 +30,7 @@ function launchResult(receipt: Record<string, unknown>) {
 
 export const registerLaunchTool = {
   name: "bbgu_register_launch",
-  description: "使用者提供機構名稱時，先公開查找並請本人確認全名、縣市、行政區與代碼。逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，共用模式完成本筆後可關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。" + followUp,
+  description: "沿用唯一完整的已保存或本次已確認機構，其他機構先公開查找並請本人確認全名、縣市、行政區、類別與代碼。逐項請本人核准正式站登錄及本機保存，再交給本機 CLI。收到 accepted 時，共用模式完成本筆後可關閉預覽分頁並保留其他分頁，全部完成後再關閉專用視窗。" + followUp,
   inputSchema: z.toJSONSchema(launchInput, { target: "draft-07" }) as { type: "object" },
 };
 export const registerLaunchReceiptTool = {

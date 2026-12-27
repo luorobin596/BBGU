@@ -16,7 +16,7 @@ export const changeInput = cancelInput.extend({
     original: z.strictObject({ institutionCode: code, startAt: z.string(), endAt: z.string() }),
     replacement: visit.extend({ times: visit.shape.times.length(1) }),
   })).min(1),
-  institutions: z.array(z.strictObject({ code, name: z.string().trim().min(1).max(128) })).optional(),
+  institutions: z.array(visit.omit({ times: true })).optional(),
 });
 
 export function parseRemoval(command: "cancel" | "change", value: unknown) {

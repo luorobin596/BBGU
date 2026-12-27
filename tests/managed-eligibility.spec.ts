@@ -62,10 +62,11 @@ for (const source of ["user", "platform"] as const) {
 }
 
 for (const command of ["change", "cancel"] as const) {
-  for (const mode of ["draft", "review", "conflict", "incomplete", "approved", "unknown", "unreadable"] as const) {
+  for (const mode of ["draft", "review", "missing", "conflict", "incomplete", "approved", "unknown", "unreadable"] as const) {
     test(command + " checks all shifts before handoff: " + mode, async ({}, info) => {
       const createStore = () => new CaseStore(info.outputPath("db"));
       const store = createStore();
+      if (mode !== "missing") store.saveInstitution({ code: "A", name: "甲機構", aliases: [], city: "臺北市", district: "中正區", category: "醫事機構" });
       const bound = mode !== "unknown" && mode !== "unreadable";
       const review = ["review", "conflict", "approved"].includes(mode);
       const row = review ? { ...draft, progress: "審核中", submittedDate: "2026-12-01" } : draft;
@@ -104,7 +105,11 @@ for (const command of ["change", "cancel"] as const) {
       const saved = createStore();
       try {
         expect(reads).toBe(bound ? 0 : 1);
-        expect(handoffs).toBe(mode === "draft" || mode === "review" ? 1 : 0);
+        expect(handoffs).toBe(mode === "draft" || mode === "review" || (mode === "missing" && command === "cancel") ? 1 : 0);
+        if (mode === "missing" && command === "change") {
+          expect(saved.removalResult("request").status).toBe("needs_input");
+          expect(saved.findByNumber(draft.caseNumber)?.progress).toBe("未送審");
+        }
         expect(registrations).toBe(0);
         const receipt = saved.removalResult("request");
         if (!bound) expect(receipt).toMatchObject({ status: "needs_confirmation",

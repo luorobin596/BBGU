@@ -17,7 +17,7 @@ test("a launch preserves approved input independently of later submitted times",
     expect(store.registerLaunches.accept(grant)).toBe(false);
     expect(store.registerLaunches.begin(localId, input, Date.now() + 60_000)).toBeUndefined();
     expect(store.registerLaunches.receipt(localId, "[]").status).toBe("request_mismatch");
-    expect(store.listFrequentInstitutionCodes()).toEqual([]);
+    expect(store.findInstitutions()).toEqual([]);
   } finally {
     store.close();
   }

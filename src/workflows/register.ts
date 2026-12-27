@@ -95,9 +95,9 @@ export async function resolveRegistration(groups: RequestedVisit[][], store: Cas
   const resolved = groups.map(group => group.map(request => {
     const { code, name } = request;
     checkKnownInstitution(store, request);
-    const matches = useSavedSettings ? store.findInstitutions(name).filter(institution => !code || institution.code === code) : [];
+    const matches = useSavedSettings && !code ? store.findInstitutions(name) : [];
     if (matches.length > 1) throw Error("ambiguous_clinic_codes");
-    const institution = matches[0];
+    const institution = code ? store.findInstitutionByCode(code) : matches[0];
     const knownCode = code ?? institution?.code;
     const times = request.times.map(time => {
       if (!("shift" in time)) return time;
@@ -124,7 +124,7 @@ export async function resolveRegistration(groups: RequestedVisit[][], store: Cas
       if (!code.trim()) throw Error("missing_clinic_code");
       const kind = /^(?:9[AKNTY]|78|98|A[3-8])/.test(code) ? "other" : visit.kind;
       const saved = byCode.get(code);
-      if (saved && (saved.name !== visit.name || saved.kind !== kind)) throw Error("invalid_visits");
+      if (saved && (saved.name !== visit.name || saved.kind !== kind || saved.city !== visit.city || saved.district !== visit.district)) throw Error("invalid_visits");
       byCode.set(code, { ...visit, kind, code, times: [...(saved?.times ?? []), ...visit.times] });
     }
     output.push([...byCode.values()]);

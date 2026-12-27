@@ -31,7 +31,7 @@ deletion_unverified 表示原操作已交接但結果未核實。deletion_verifi
 
 ### Portal Removal
 
-1. 遇到機構名稱、簡稱或地址，先依第 6 節查找。取得本人明確確認前停止並等待回覆，不呼叫後續業務工具。
+1. 依第 6 節核對目標機構。
 2. `bbgu_removal_lookup` 提供本機原案定位。多筆由本人選定，操作前重新核對唯一原案及資格。
 3. 說明原案全部時段都會被移除。取得本人確認要移除整案後，呼叫 `bbgu_cancel` 並傳入原案條件。
 4. 收到 accepted 後保存 requestId。請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。

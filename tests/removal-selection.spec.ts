@@ -1,3 +1,4 @@
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { expect, test } from "@playwright/test";
 import { CaseStore } from "../src/records/store";
 import { callRemoval } from "../src/mcp/tools/removal";
@@ -43,6 +44,12 @@ test("selection projects only local fields and rechecks both operations before a
       expect(await apply(id)).toEqual({ status: "not_applied" });
     }
     expect(approvals).toBe(2);
+    let attempts = 0;
+    const timeout = { elicitInput: async () => { attempts++; throw new McpError(ErrorCode.RequestTimeout, "timeout"); } };
+    const resultTimeout = await callRemoval(timeout as never, true, "bbgu_cancel", { localId: id, progress: "未送審" },
+      2, new AbortController().signal, () => new CaseStore(file));
+    expect(resultTimeout.structuredContent).toEqual({ status: "confirmation_timeout" });
+    expect(attempts).toBe(1);
     store.recordRemoval(id, "DEMO-1", "未送審");
     expect(await lookup({ ...filter, localId: id })).toEqual({ status: "not_found" });
     expect(await call("bbgu_cancel", { localId: id, progress: "未送審" })).toEqual({ status: "needs_confirmation" });
