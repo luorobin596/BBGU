@@ -175,6 +175,13 @@
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
       "evidence": "openspec/changes/scope-session-revalidation/assessment.md#cba9534-共用移除流程補驗"
+    },
+    {
+      "build": "2ade8c2510fe2cb0488947a59175872143246b6cb584a0e2ce501c109493a6a4",
+      "payload": "d255680942e6c87f5ee5a29d1f041546136ae2ea7d5607869ac77b960d30e88c",
+      "environment": "2cbd80fa700202255b312e28d7d29e6e953eeb9ac5083d975f82a143d5f13506",
+      "result": "retested",
+      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#278475f-機構與撤案補驗"
     }
   ]
 }
