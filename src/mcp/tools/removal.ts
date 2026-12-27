@@ -21,7 +21,7 @@ export const removalTools = [
   { name: "bbgu_removal_lookup", description: "用於變更、刪除或撤案前定位本機原始申請。依案號、識別碼或日期比對，可加機構代碼。多筆時依 candidates 的順序列出案號、機構、支援起訖及進度，等本人選擇。選後以原條件加所選 localId 重新定位。唯一且進度明確時回傳本機識別碼及進度。識別碼只供工具使用，進度改變時停下核對。", inputSchema: schema(lookup) },
   { name: "bbgu_cancel", description: "準備整案刪除或申請撤案，最後確認由本人執行。完整查無後僅補記本機時傳 caseNumber、manualDeletionId，已有 operation 用 confirmRecheck=true，否則本人確認自行刪除後用 confirmedManualDeletion=true。另行核准，不重登。", inputSchema: schema(cancelToolInput) },
   { name: "bbgu_change", description: "新機構名稱先公開查找並請本人確認全名、縣市、行政區與代碼。核實本人移除原案後，沿用登入準備重新登錄。", inputSchema: schema(changeInput) },
-  { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。本機回執含原案關聯時提供案號與操作，deletion_unverified 表示已交接但尚缺刪除結果，可依原案號另查平台。portal_details_unreadable 表示無法完整讀取平台明細，portal_details_mismatch 表示平台與本機時段不一致，missing_confirmed_intervals 表示缺少可用的全案時段。", inputSchema: schema(receipt) },
+  { name: "bbgu_removal_result", description: "依請求識別碼查回刪除、撤案或重新登錄的進度。本人取消平台撤案後可用原 requestId 作為案件查詢的 cancelledWithdrawalRequestId 核實，not_applied 表示該操作未生效。本機回執含原案關聯時提供案號與操作，deletion_unverified 表示已交接但尚缺刪除結果，可依原案號另查平台。portal_details_unreadable 表示無法完整讀取平台明細，portal_details_mismatch 表示平台與本機時段不一致，missing_confirmed_intervals 表示缺少可用的全案時段。", inputSchema: schema(receipt) },
 ];
 
 export async function callRemoval(server: Server, enabled: boolean, name: string, args: unknown,

@@ -238,3 +238,42 @@ test("a later handoff or changed receipt invalidates prior deletion evidence", a
     expect(store.read(id)?.progress).toBe("未送審");
   } finally { store.close(); }
 });
+
+for (const operation of ["cancel", "change"] as const) {
+  test("only the cancelled withdrawal is closed after fresh proof: " + operation, async ({}, info) => {
+    const file = info.outputPath("db");
+    const store = new CaseStore(file);
+    const requestId = crypto.randomUUID();
+    const other = crypto.randomUUID();
+    const row = { caseNumber: query.caseNumber, progress: "審核中", submittedDate: "2026-12-01" };
+    const id = store.adoptCase(row, intervals, ["甲", "乙"], "user");
+    try {
+      for (const request of [requestId, other]) {
+        store.beginRemoval(request);
+        store.bindWithdrawal(request, operation, id);
+        store.updateRemoval(request, "pending_verification");
+      }
+      const server = { elicitInput: async () => ({ action: "accept" }) } as unknown as Server;
+      let complete = false;
+      queryConnection(server).query = async () => ({
+        source: "portal", status: "ok", incompleteList: !complete,
+        cases: [{ ...row, localId: id, intervals, verification: "known", progressVerified: true }],
+      });
+      const lookup = (cancelledWithdrawalRequestId?: string) => callQuery(server, true, {
+        ...query, forceRefresh: true, cancelledWithdrawalRequestId,
+      }, 1, new AbortController().signal, undefined, undefined, () => new CaseStore(file));
+      await lookup(requestId);
+      complete = true;
+      await lookup();
+      expect(store.removalResult(requestId).status).toBe("pending_verification");
+      expect(store.confirmCancelledWithdrawal(requestId, id, row.caseNumber, "2026-12-02")).toBe(false);
+      expect((await lookup(requestId)).structuredContent?.status).toBe("ok");
+    } finally { store.close(); }
+    const reopened = new CaseStore(file);
+    try {
+      expect(reopened.removalResult(requestId)).toMatchObject({ status: "not_applied", operation });
+      expect(reopened.removalResult(other).status).toBe("pending_verification");
+      expect(reopened.findByNumber(row.caseNumber)).toMatchObject(row);
+    } finally { reopened.close(); }
+  });
+}

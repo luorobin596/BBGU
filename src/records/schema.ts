@@ -79,6 +79,13 @@ export const schema = `
     status TEXT NOT NULL,
     launchId TEXT
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS withdrawal_handoffs (
+    requestId TEXT PRIMARY KEY REFERENCES removal_requests(requestId),
+    operation TEXT NOT NULL CHECK(operation IN ('cancel','change')),
+    localId TEXT NOT NULL REFERENCES cases(localId),
+    caseNumber TEXT NOT NULL,
+    submittedDate TEXT NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS draft_handoffs (
     requestId TEXT PRIMARY KEY REFERENCES removal_requests(requestId),
     localId TEXT NOT NULL REFERENCES cases(localId),

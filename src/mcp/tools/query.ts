@@ -1,3 +1,4 @@
+import { CaseStore } from "../../records/store.js";
 import { missingReply, coverage } from "../../workflows/manual-deletion.js";
 import { startDeletionCheck } from "./manual-deletion.js";
 import { beginSearch, confirmAdoption } from "./adoption.js";
@@ -22,6 +23,8 @@ const input = z.strictObject({
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
   institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
+  cancelledWithdrawalRequestId: z.uuid().optional().describe(
+    "本人已在平台取消撤案時，提供原撤案或變更 requestId，搭配 register、案號、intent=status 及 forceRefresh=true。查證仍審核中後更新該次回執為 not_applied。"),
   candidateId: z.uuid().optional(), bindLocalId: z.uuid().optional(),
   institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional().describe(
@@ -50,11 +53,15 @@ export function queryError({ stage, reason }: Failure) {
 }
 
 export async function callQuery(server: Server, enabled: boolean, args: unknown, callId: RequestId, signal: AbortSignal,
-  fixture?: Endpoint, dispatchOffline = submitOffline) {
+  fixture?: Endpoint, dispatchOffline = submitOffline, open = () => new CaseStore()) {
   if (fixture && !demoInput.safeParse(args).success) return toolResult({ status: "offline_only" }, true);
   const parsed = input.safeParse(args);
   if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
-  const { candidateId, bindLocalId, institutionNames, ...query } = parsed.data;
+  const { cancelledWithdrawalRequestId, ...payload } = parsed.data;
+  const { candidateId, bindLocalId, institutionNames, ...query } = payload;
+  if (cancelledWithdrawalRequestId && (query.category !== "register" || !query.caseNumber ||
+      query.intent !== "status" || !query.forceRefresh || query.progress))
+    return toolResult({ status: "invalid_input" }, true);
   if (query.intent !== "adopt" && (candidateId || bindLocalId || institutionNames))
     return toolResult({ status: "invalid_input" }, true);
   try { validateQueryRequest(query); } catch (error) {
@@ -71,7 +78,9 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
   const offerDeletion = startDeletionCheck(server);
   try {
     const approval = await server.elicitInput({ mode: "form",
-      message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : query.localOnly ? "核准僅查本機案件紀錄？\n" + JSON.stringify(parsed.data) : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
+      message: fixture ? "BBGU 離線驗收。核准查詢虛構案件 DEMO-001 及更新驗收資料庫？" : cancelledWithdrawalRequestId ?
+        "確認本人已取消撤案，核准查詢平台及同步進度，若仍審核中將原操作記為未生效？\n" + JSON.stringify(parsed.data)
+        : query.localOnly ? "核准僅查本機案件紀錄？\n" + JSON.stringify(parsed.data) : "核准本次案件查詢及核實後的本機進度更新？\n" + JSON.stringify(parsed.data),
       requestedSchema: { type: "object", properties: {} },
     }, { relatedRequestId: callId, signal, timeout: 55_000 });
     if (approval.action !== "accept" || signal.aborted) return toolResult({ status: "not_applied" });
@@ -88,10 +97,10 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
         ? data.status : "needs_verification";
       return toolResult({ status, source: "offline" }, true);
     }
-    const shared = await sharedOperation("case-query", parsed.data, undefined, signal);
+    const shared = await sharedOperation("case-query", payload, undefined, signal);
     if (shared && ["session_busy", "session_recovery_required", "needs_verification", "not_applied"].includes(shared.status))
       return toolResult({ status: shared.status }, true);
-    const data = reply.safeParse(shared ?? await queryConnection(server).query(parsed.data));
+    const data = reply.safeParse(shared ?? await queryConnection(server).query(payload));
     if (!data.success) return queryError({ status: "failed", stage: "接收查詢結果", reason: "回覆格式不符" });
     const result = data.data;
     if (result.status === "failed") return queryError(result);
@@ -100,6 +109,16 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
           (query.caseNumber && query.caseNumber !== result.draft.caseNumber) ||
           (query.localId && query.localId !== result.draft.localId)) return toolResult({ status: "needs_verification" }, true);
       return offerDeletion(result.draft);
+    }
+    if (cancelledWithdrawalRequestId && !signal.aborted && result.status === "ok" && result.source === "portal" &&
+        !result.incompleteList && result.cases.length === 1) {
+      const row = result.cases[0];
+      if (row.localId && row.progressVerified && row.caseNumber && row.caseNumber === query.caseNumber &&
+          row.progress === "審核中" && row.submittedDate) {
+        const store = open();
+        try { store.confirmCancelledWithdrawal(cancelledWithdrawalRequestId, row.localId, row.caseNumber, row.submittedDate); }
+        finally { store.close(); }
+      }
     }
     const response = toolResult(result.source === "portal" && query.category === "register" &&
       !query.forCancellation && !result.incompleteList ? { ...result, cases: result.cases.map(remember) } : result);

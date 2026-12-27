@@ -337,9 +337,26 @@ export class CaseStore {
       .run(requestId, operation, localId, caseNumber);
   }
 
+  bindWithdrawal(requestId: string, operation: "cancel" | "change", localId: string) {
+    this.#db.prepare(`INSERT INTO withdrawal_handoffs
+      SELECT ?,?,localId,caseNumber,submittedDate FROM cases WHERE localId=? AND category='register'
+      AND progress='審核中' AND caseNumber IS NOT NULL AND submittedDate IS NOT NULL`)
+      .run(requestId, operation, localId);
+  }
+
+  confirmCancelledWithdrawal(requestId: string, localId: string, caseNumber: string, submittedDate: string) {
+    return this.#db.prepare(`UPDATE removal_requests SET status='not_applied'
+      WHERE requestId=? AND status='pending_verification' AND launchId IS NULL AND EXISTS (
+        SELECT 1 FROM withdrawal_handoffs h JOIN cases c USING(localId,caseNumber,submittedDate)
+        WHERE h.requestId=removal_requests.requestId AND h.localId=? AND h.caseNumber=? AND h.submittedDate=?
+        AND c.category='register' AND c.progress='審核中')`)
+      .run(requestId, localId, caseNumber, submittedDate).changes === 1;
+  }
+
   removalResult(requestId: string) {
     const row = this.#db.prepare("SELECT status,launchId,reason,operation,caseNumber FROM removal_requests LEFT JOIN removal_reasons USING(requestId) LEFT JOIN draft_handoffs USING(requestId) WHERE requestId=?").get(requestId);
-    return row ? { status: String(row.status), launchId: row.launchId ?? undefined,
+    const withdrawal = this.#db.prepare("SELECT operation,caseNumber FROM withdrawal_handoffs WHERE requestId=?").get(requestId);
+    return row ? { ...withdrawal, status: String(row.status), launchId: row.launchId ?? undefined,
       ...(row.operation ? { operation: row.operation, caseNumber: row.caseNumber,
         ...(row.status === "pending_verification" ? { reason: "deletion_unverified" } : {}) } : {}),
       ...(row.reason ? { reason: row.reason } : {}) } : { status: "not_found" };

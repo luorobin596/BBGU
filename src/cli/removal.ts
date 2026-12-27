@@ -144,6 +144,8 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
         await services.handoffRemoval(page, plan, names, source);
         if (requestId && progress === "未送審" && known)
           store.bindDraftHandoff(requestId, command, known.localId, caseNumber);
+        if (requestId && progress === "審核中" && known)
+          store.bindWithdrawal(requestId, command, known.localId);
         report("ready_for_review");
         if (!await services.waitForRemoval(page)) return;
       } finally {
