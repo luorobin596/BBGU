@@ -185,7 +185,7 @@ C 等待模擬登入時 D 回覆 session_busy，原畫面未變且沒有第二�
 
 ## 4.2 補驗後重新啟用
 
-本人回報建置 a6dc9e77 已啟用，管理狀態 enabled、verified、scope.eligible 皆為 true，CLI 回覆 inactive。見[補驗紀錄](../scope-session-revalidation/assessment.md)。此結果只確認啟用及初始狀態，S1–S7 仍依人工清單逐項核對。
+本人回報建置 a6dc9e77 已啟用，管理狀態 enabled、verified、scope.eligible 皆為 true，CLI 回覆 inactive。見[補驗紀錄](../archive/2026-12-28-scope-session-revalidation/assessment.md)。此結果只確認啟用及初始狀態，S1–S7 仍依人工清單逐項核對。
 
 ## 預覽取號與忙碌提示離線驗證
 

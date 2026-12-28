@@ -97,91 +97,91 @@
       "payload": "166b1fe76a8a78c22a5b20a66288493aa0e4f3b7344b6149fb59d9cc7afd282d",
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md"
     },
     {
       "build": "23e193e7962ace1dc77db6c461ee56813535d4659b890894e5469d32e1b4ba93",
       "payload": "44013f648b23fdda4281f7127054968032d8495742769adfe92cb857eb1ae9a0",
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#fb3a0cb-本人核實納管局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#fb3a0cb-本人核實納管局部補驗"
     },
     {
       "build": "7cd443b3b69317dd520e077affbe821e57410194ac8874a4b9c4702e30798bbb",
       "payload": "05227791b2be412f4901fbe99d22c3657ca7c2c2be6af52e03b6fdf767e25ddc",
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#f0ee128-預覽取號局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#f0ee128-預覽取號局部補驗"
     },
     {
       "build": "67183dd051f26405a59de2f68be79325347486dd5aa92f072a09e1868c45897a",
       "payload": "22565ab2b5ded97fb42f94e93e99982ddd8acb509064f1c5281c239b12f6993b",
       "environment": "06412c3aa5379929544ca4d929839ae963f489270542a64c12aaa05c7ddd5c3d",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#afa68e6-預覽確認局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#afa68e6-預覽確認局部補驗"
     },
     {
       "build": "64e230d2562859f751a90171534b6a684d160bc51e72f5bbbc6107fdeba05705",
       "payload": "48e144497ff3418d72f94c606930b6121a739f2169b677eaec68e244422022b9",
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#0081a18-平台手動刪除局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#0081a18-平台手動刪除局部補驗"
     },
     {
       "build": "ba4aceedc2074f1f19d820771a553085df51754d86870f14292683580cc4c71e",
       "payload": "23a5ed7116ba79a225bcb7621201d29e779b6996bd5366a255430873b121e897",
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#6ee4dbb-案件查詢局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#6ee4dbb-案件查詢局部補驗"
     },
     {
       "build": "f4f35bd0c466351c6dd1838644e043b06b2cc3af30d4eb0c744ffb4784bd1843",
       "payload": "5f21da58de92e748173231da36a556cbffd1e4bf4d1de8b121695bc4e03c97cf",
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#4cbf84f-原案定位局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#4cbf84f-原案定位局部補驗"
     },
     {
       "build": "10f5396223a3173a421f4746206865987c7b58b782a8eb80863cda635479a444",
       "payload": "7af9f29df0dd5bd90ff87e1c07a323df60a4a9002b73cacd33b749ad4abb4571",
       "environment": "0f8e449e29aefad05b6a5e06ef452d87ec8a95c8d0f54bef65c9083855f8f56b",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#aec672b-納管資格局部補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#aec672b-納管資格局部補驗"
     },
     {
       "build": "cebff7143de5e2c0c913e5044a354bb1d74110158370e461aacac369065abe4d",
       "payload": "7b1e34f87f758e512e9a3f816b47e91ef94d16097b0b3af95ea02c2a6da00399",
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#4b7b086-刪除中斷查證補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#4b7b086-刪除中斷查證補驗"
     },
     {
       "build": "c2c5172783e7d379fe61b0cc89e38bd5b12122d92ee00126a8bd78dc468747a4",
       "payload": "91b1d8fd2e27ce6b5218356c41effa4657c56540f0150d25f32f7beaa33291cd",
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#9418496-同案進度與查詢頁補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#9418496-同案進度與查詢頁補驗"
     },
     {
       "build": "ff0c9e105c3aba29f551276fdba2ea04d38276ef640184cfcbdec270bbb45d89",
       "payload": "2129790b71675eae7a8b34e9baf18b4d10f40b9b2b1333fa80c903f3df9b8437",
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#63572ef-單筆進度清單補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#63572ef-單筆進度清單補驗"
     },
     {
       "build": "d1eec94ee817d94edc18852ce16a797c2993c52d76d9dd800c58fefa49494d9e",
       "payload": "570a0ee3b4dce22f4dd4436a69619100ea206114f23540d88999af75ab6fb74d",
       "environment": "4e04c53f40080e23668a7d608a09dc60313fd79edfed1783ad50e9a4323d65b1",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#cba9534-共用移除流程補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#cba9534-共用移除流程補驗"
     },
     {
       "build": "2ade8c2510fe2cb0488947a59175872143246b6cb584a0e2ce501c109493a6a4",
       "payload": "d255680942e6c87f5ee5a29d1f041546136ae2ea7d5607869ac77b960d30e88c",
       "environment": "2cbd80fa700202255b312e28d7d29e6e953eeb9ac5083d975f82a143d5f13506",
       "result": "retested",
-      "evidence": "openspec/changes/scope-session-revalidation/assessment.md#278475f-機構與撤案補驗"
+      "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#278475f-機構與撤案補驗"
     }
   ]
 }
