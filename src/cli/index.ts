@@ -242,6 +242,8 @@ async function main() {
             (row.portalIntervals ? "｜平台明細不符 " + JSON.stringify(row.portalIntervals) : "") +
             (row.intervals.length ? row.intervals.map((i, k) => `\n  被支援機構 ${row.institutionNames?.[k] ? row.institutionNames[k] + " " : ""}${i.institutionCode}｜${i.startAt} 至 ${i.endAt}`).join("") : "｜機構及支援起訖未核實"));
         if ("choices" in result && result.choices) console.log("請選擇：查既有案件的平台狀態，或搜尋期間其他案件。");
+        if ("evidence" in result && result.evidence) console.log("平台查詢證據｜" + JSON.stringify(result.evidence));
+        if ("localHistory" in result && result.localHistory) console.log("本機歷史｜" + JSON.stringify(result.localHistory));
         if (result.status !== "ok") console.log(result.status === "approved_locked" ? "該案件已核准，無法變更或刪除。" : result.status);
         if ("missingDetails" in result && result.missingDetails) console.log("缺少可核對的明細共 " + result.missingDetails + " 筆。");
       }

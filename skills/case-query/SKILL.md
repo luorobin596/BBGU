@@ -42,6 +42,8 @@ description: >-
 
 coverage 列出已查進度、命中數與清單完整性。命中但缺明細仍代表案件存在。manual_deletion_check 表示未送審原案依案號完整查無，本機紀錄尚未變更。operation 是已關聯的原操作。
 
+`evidence` 描述本次案號查詢。`not_found` 表示僅依案號查完全部進度仍無結果，`not_found_in_scope` 僅涵蓋所列條件，`found` 表示平台有命中，`incomplete` 與 `conflict` 表示證據不足或資料衝突。`localHistory` 是本機既有進度及操作回執，與本次平台證據分開。依對話上下文判斷可說明的結果與需要追問之處。
+
 ### Add Confirmed Platform Cases to Local Records
 
 1. 有案號且有 candidateId 的候選，即使缺明細也要詢問是否為要管理的案件。本人選定後依第 6 節確認機構，再取得全案起訖。選定案件、確認機構、補充時間均不能代替最終納管同意。

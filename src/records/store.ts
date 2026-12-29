@@ -352,6 +352,17 @@ export class CaseStore {
       ...(row.reason ? { reason: row.reason } : {}) } : { status: "not_found" };
   }
 
+  removalHistory(caseNumber: string) {
+    return this.#db.prepare(`SELECT requestId, operation, status FROM (
+      SELECT h.requestId, h.operation, r.status, r.rowid AS sequence FROM draft_handoffs h
+        JOIN removal_requests r USING(requestId) WHERE h.caseNumber=?
+      UNION ALL
+      SELECT h.requestId, h.operation, r.status, r.rowid AS sequence FROM withdrawal_handoffs h
+        JOIN removal_requests r USING(requestId) WHERE h.caseNumber=?
+    ) ORDER BY sequence DESC LIMIT 5`).all(caseNumber) as unknown as
+      { requestId: string; operation: "cancel" | "change"; status: string }[];
+  }
+
   // Read the same identity and all prefilled shifts before the search and again under the write lock.
   private draftSnapshot(localId: string, caseNumber: string): MissingDraft | undefined {
     const row = this.#db.prepare(`SELECT lastCheckedAt, (SELECT max(id) FROM events WHERE localId=c.localId) AS revision

@@ -5,7 +5,7 @@ import { offlineActive } from "../dist/shared/mode.js";
 import { execFileSync } from "node:child_process";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { stageVerifiedMacosRegisterMarketplace } from "./package-openai.mjs";
+import { normalizeStagedDependencyCode, stageVerifiedMacosRegisterMarketplace } from "./package-openai.mjs";
 import { codex, pluginId, installation, verify, writeState, readState,
   requireIdle, restoreAfterUpdate } from "./session-policy.mjs";
 
@@ -27,6 +27,7 @@ async function update() {
     const next = await stageVerifiedMacosRegisterMarketplace(join(staging, "next"));
     execFileSync("npm", ["ci", "--prefix", next, "--omit=dev", "--ignore-scripts",
       "--prefer-offline", "--no-audit", "--no-fund", "--no-bin-links", "--logs-max=0"], { stdio: "inherit" });
+    await normalizeStagedDependencyCode(join(next, "node_modules"));
 
     requireIdle(loc.parent);
     // Do not carry authorization into the marketplace or an interrupted replacement.
@@ -39,6 +40,8 @@ async function update() {
       await rename(next, current);
       replaced = true;
       execFileSync(codex, ["plugin", "add", pluginId], { stdio: "inherit" });
+      // Match the published JavaScript modes after Codex has copied the payload.
+      await normalizeStagedDependencyCode(join(current, "node_modules"));
     } catch (error) {
       try {
         if (replaced) await rename(current, next);

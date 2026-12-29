@@ -1,5 +1,6 @@
 import { CaseStore } from "../../records/store.js";
 import { missingReply, coverage } from "../../workflows/manual-deletion.js";
+import { localQueryHistory, queryEvidence } from "../../workflows/query-evidence.js";
 import { startDeletionCheck } from "./manual-deletion.js";
 import { beginSearch, confirmAdoption } from "./adoption.js";
 import { demoInput } from "../../shared/acceptance.js";
@@ -35,13 +36,14 @@ const input = z.strictObject({
 });
 const reply = z.union([queryFailure, missingReply, z.strictObject({
   status: z.enum(["ok", "pending_verification", "approved_locked", "needs_confirmation", "needs_input"]), source: z.enum(["local", "portal"]),
-  coverage: coverage.optional(), incompleteList: z.boolean().optional(), missingDetails: z.number().int().positive().optional(),
+  coverage: coverage.optional(), evidence: queryEvidence.optional(), localHistory: localQueryHistory.optional(),
+  incompleteList: z.boolean().optional(), missingDetails: z.number().int().positive().optional(),
   choices: z.array(z.enum(["status", "discover"])).optional(),
   cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
     progressVerified: z.literal(true).optional(), detailSource: z.enum(["local","user","platform"]).optional(), institutionNames: z.array(field.nullable()).optional(),
     portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
-export const queryTool = { name: "bbgu_case_query", description: "查詢報備支援案件，包含登錄後查案號、確認是否保存及詢問能否取消。僅查本機傳 localOnly=true，亦支援平台查證、期間搜尋及納管。回傳案件編號、進度、送審日期、機構及起訖時間。沿用唯一完整的已保存或本次已確認機構，其他機構先公開查找並請本人確認全名、縣市、行政區、類別與代碼。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。progressVerified=true 表示平台已核實案號、進度與送審日，verification 僅描述明細。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。原案號搭配 intent=status、forceRefresh=true 且省略 progress 可查核各進度。forCancellation 僅定位刪除前狀態。manual_deletion_check 表示完整查無，operation 表示有待核實的原操作，補記另需核准。保留專用 Chrome 可接續操作。",
+export const queryTool = { name: "bbgu_case_query", description: "查詢報備支援案件，包含登錄後查案號、確認是否保存及詢問能否取消。僅查本機傳 localOnly=true，亦支援平台查證、期間搜尋及納管。回傳案件編號、進度、送審日期、機構及起訖時間。沿用唯一完整的已保存或本次已確認機構，其他機構先公開查找並請本人確認全名、縣市、行政區、類別與代碼。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。progressVerified=true 表示平台已核實案號、進度與送審日，verification 僅描述明細。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。原案號搭配 intent=status、forceRefresh=true 且省略 progress 可查核各進度。evidence 說明本次查詢範圍與結果，localHistory 提供該案本機歷史回執。forCancellation 僅定位刪除前狀態。manual_deletion_check 表示完整查無，operation 表示有待核實的原操作，補記另需核准。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
 
 type Failure = z.infer<typeof queryFailure>;

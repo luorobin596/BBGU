@@ -22,6 +22,7 @@
 - [測試設定](../playwright.config.ts)
 
 - [本機比對與接續查詢離線測試](query-session.spec.ts)
+- [案號查詢範圍、結果與本機操作歷史](query-evidence.spec.ts)
 
 [共用工作階段替身](shared-session.spec.ts) 與 [本機跨程序通訊](shared-ipc.spec.ts) 只用虛構資料，不開啟 Chrome。後者需要允許暫存目錄內的 Unix socket。
  [驗收模式](acceptance.spec.ts) 使用替身與暫存封裝檢查離線邊界及核准。

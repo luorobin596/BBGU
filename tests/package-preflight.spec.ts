@@ -1,15 +1,33 @@
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { chmod, cp, link, lstat, mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { expect, test } from "@playwright/test";
 import { stagePackagePayload } from "../scripts/package-preflight.mjs";
+import { normalizeStagedDependencyCode } from "../scripts/package-openai.mjs";
 import { busyMessage } from "../src/shared/busy";
 import { CaseStore } from "../src/records/store";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
+
+test("staging normalizes dependency JavaScript without changing linked originals", async ({}, info) => {
+  const root = info.outputPath("node_modules");
+  await mkdir(root, { recursive: true });
+  const original = info.outputPath("original.js");
+  const staged = join(root, "module.js");
+  const other = join(root, "private.txt");
+  await writeFile(original, "export const value = 1;");
+  await chmod(original, 0o600);
+  await link(original, staged);
+  await writeFile(other, "private", { mode: 0o600 });
+  await normalizeStagedDependencyCode(root);
+  expect(await readFile(staged, "utf8")).toBe(await readFile(original, "utf8"));
+  expect((await lstat(staged)).mode & 0o777).toBe(0o644);
+  expect((await lstat(original)).mode & 0o777).toBe(0o600);
+  expect((await lstat(other)).mode & 0o777).toBe(0o600);
+});
 
 test("packaged skills expose four workflows with working shared and local references", async ({}, info) => {
   const payload = info.outputPath("payload");

@@ -1,4 +1,5 @@
-import { copyFile, mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stagePackagePayload } from "./package-preflight.mjs";
@@ -9,6 +10,28 @@ const fixtureFiles = ["register-mcp.mjs", "register-cli-preload.mjs", "register-
 
 async function writeJson(file, value) {
   await writeFile(file, JSON.stringify(value, null, 2) + "\n");
+}
+
+// Codex may normalize package JavaScript permissions when copying the plugin.
+// Normalize only staged dependency code before either copy is installed.
+export async function normalizeStagedDependencyCode(root) {
+  if (await realpath(root) !== root) throw Error("invalid_dependency_root");
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
+    const path = join(entry.parentPath, entry.name);
+    const stat = await lstat(path);
+    if (stat.uid !== process.getuid() || await realpath(path) !== path || !stat.isFile()) throw Error("invalid_dependency_file");
+    if ((stat.mode & 0o777) !== 0o600) continue;
+    const temporary = join(entry.parentPath, ".bbgu-mode-" + randomUUID());
+    let created = false;
+    try {
+      await writeFile(temporary, await readFile(path), { flag: "wx", mode: 0o644 });
+      created = true;
+      await chmod(temporary, 0o644);
+      await rename(temporary, path);
+    } finally { if (created) await rm(temporary, { force: true }); }
+  }
 }
 
 async function writeMarketplace(destination, name, displayName, plugin) {

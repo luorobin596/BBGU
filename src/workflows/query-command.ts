@@ -142,11 +142,13 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   let listComplete = true;
   let complete = true;
   let missingDetails = 0;
+  let conflict = false;
   const unbound = local && !local.caseNumber;
   // Bind the list-only update to the snapshot from before the portal request.
   const statusOnly = intent === "status" || (!intent && !startTime && (localId || request.caseNumber));
-  const statusTarget = statusOnly && local?.category === "register" && local.caseNumber === query.caseNumber
-    && query.caseNumber ? local : undefined;
+  const identified = local ?? (query.caseNumber ? store.findByNumber(query.caseNumber) : undefined);
+  const statusTarget = statusOnly && identified?.category === "register" && identified.caseNumber === query.caseNumber
+    && query.caseNumber ? identified : undefined;
   const checkedProgress: string[] = [];
   for (const statuses of groups) {
     const result = await search({ ...query, progress: statuses });
@@ -175,18 +177,18 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
             (known.submittedDate && known.submittedDate !== submittedDate) ||
             known.progress === "已刪除" || known.progress === "申請撤案" ||
             (known.progress === "已核准" && row.progress !== "已核准")) {
-          complete = false;
+          complete = false; conflict = true;
           results.set(known.localId, prior);
           continue;
         }
         if (intervals.length && !sameIntervals(prior.intervals, intervals)) {
-          complete = false;
+          complete = false; conflict = true;
           results.set(known.localId, { ...prior, portalIntervals: intervals });
           continue;
         }
         if (!intervals.length || (!known.detailSource && (known.state === "submitted" || !submittedDate))) {
           if (!prior.intervals.length || !store.refreshRegistrationStatus(known, row.progress, submittedDate)) {
-            complete = false;
+            complete = false; conflict = true;
             continue;
           }
         } else if (submittedDate)
@@ -258,7 +260,18 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       return { status: "manual_deletion_check" as const, cases: [], draft };
   }
   const hasExternal = [...results.values()].some(row => row.verification === "candidate");
+  const caseOnly = !query.dates && !query.institutionCode && !query.institutionName && !query.practitionerId && !query.practitionerName;
+  const evidence = query.caseNumber && !forCancellation ? {
+    caseNumber: query.caseNumber, caseOnly, requestedProgress: requested, checkedProgress, matchCount: seen.size, listComplete,
+    outcome: !listComplete ? "incomplete" as const : conflict ? "conflict" as const : seen.size ? "found" as const :
+      caseOnly && progressScope.every(s => checkedProgress.includes(s)) ? "not_found" as const : "not_found_in_scope" as const,
+  } : undefined;
+  const history = evidence && store.findByNumber(evidence.caseNumber);
   return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
+    ...(evidence && { evidence }),
+    ...(history && history.category === query.category && { localHistory: {
+      progress: history.progress, operations: store.removalHistory(evidence!.caseNumber),
+    } }),
     ...(draft && { coverage: { checkedProgress, matchCount: seen.size, listComplete } }),
     ...(!listComplete ? { incompleteList: true } : {}), cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
 }

@@ -182,6 +182,13 @@
       "environment": "2cbd80fa700202255b312e28d7d29e6e953eeb9ac5083d975f82a143d5f13506",
       "result": "retested",
       "evidence": "openspec/changes/archive/2026-12-28-scope-session-revalidation/assessment.md#278475f-機構與撤案補驗"
+    },
+    {
+      "build": "11877fe2aa82419c9df07ed5812d0632d1d19850423c8134bffe8a72a65f17bb",
+      "payload": "12d2d7ded915c7a35a2f4836e4d67f5427a9ff73938632ad11661f9a3b69e2de",
+      "environment": "2cbd80fa700202255b312e28d7d29e6e953eeb9ac5083d975f82a143d5f13506",
+      "result": "retested",
+      "evidence": "openspec/changes/add-case-query/session-4.2-assessment.md"
     }
   ]
 }
