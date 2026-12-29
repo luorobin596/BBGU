@@ -80,6 +80,8 @@ async function offerManualDeletion(result: unknown, active?: Terminal) {
   const parsed = missingReply.safeParse(result);
   if (!parsed.success || process.send) return;
   const { draft } = parsed.data;
+  console.log("平台查詢證據｜" + JSON.stringify(parsed.data.evidence));
+  console.log("本機歷史｜" + JSON.stringify(parsed.data.localHistory));
   console.log("平台各進度均查無案件 " + draft.caseNumber + "。本機仍為未送審。");
   if (!process.stdin.isTTY || !process.stderr.isTTY) return;
   const terminal = active ?? createInterface({ input: process.stdin, output: process.stderr });
@@ -232,6 +234,7 @@ async function main() {
       notifyQuery(result);
       if (result.status === "manual_deletion_check") return offerManualDeletion(result, active);
       if ("stage" in result) {
+        if ("evidence" in result && result.evidence) console.log("平台查詢證據｜" + JSON.stringify(result.evidence));
         console.error(`查詢停止於「${result.stage}」，原因為「${result.reason}」。`);
         process.exitCode = 1;
       } else {

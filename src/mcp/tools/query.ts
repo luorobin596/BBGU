@@ -48,8 +48,8 @@ export const queryTool = { name: "bbgu_case_query", description: "查詢報備�
 
 type Failure = z.infer<typeof queryFailure>;
 
-export function queryError({ stage, reason }: Failure) {
-  const result = toolResult({ status: "failed", stage, reason }, true);
+export function queryError({ stage, reason, evidence }: Failure) {
+  const result = toolResult({ status: "failed", stage, reason, ...(evidence && { evidence }) }, true);
   result.content.push({ type: "text", text: "查詢停止於「" + stage + "」，原因為「" + reason + "」。請向本人回報這兩項，無法據此判定案件進度。" });
   return result;
 }
@@ -110,7 +110,11 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
       if (signal.aborted || query.category !== "register" || query.forCancellation || query.progress ||
           (query.caseNumber && query.caseNumber !== result.draft.caseNumber) ||
           (query.localId && query.localId !== result.draft.localId)) return toolResult({ status: "needs_verification" }, true);
-      return offerDeletion(result.draft);
+      const { evidence, localHistory } = result;
+      if (evidence.caseNumber !== result.draft.caseNumber || evidence.outcome !== "not_found" ||
+          !evidence.caseOnly || !evidence.listComplete || evidence.matchCount ||
+          !progress.options.every(p => evidence.checkedProgress.includes(p))) return toolResult({ status: "needs_verification" }, true);
+      return offerDeletion(result.draft, { evidence, localHistory });
     }
     if (cancelledWithdrawalRequestId && !signal.aborted && result.status === "ok" && result.source === "portal" &&
         !result.incompleteList && result.cases.length === 1) {

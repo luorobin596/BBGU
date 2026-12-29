@@ -17,6 +17,7 @@ const needsPortal = new Error("needs_portal");
 export async function queryCases(input: QueryRequest, browser?: ManagedBrowser,
   createStore = () => new CaseStore()) {
   let work: Work | undefined;
+  let partial: import("../workflows/query-evidence.js").Evidence | undefined;
   let step = "同步本機案件進度";
   const report = (value: string) => { step = value; };
   const store = createStore();
@@ -32,11 +33,11 @@ export async function queryCases(input: QueryRequest, browser?: ManagedBrowser,
     }, number => {
       step = "瀏覽案件並核對機構及實際起訖";
       return readSupportIntervals(work!.session.control, number);
-    }, report);
+    }, report, snapshot => { partial = snapshot; });
     return { ...result, source: work ? "portal" : "local" };
   } catch (error) {
     if (error === needsPortal) return;
-    return describeQueryFailure(step, error);
+    return describeQueryFailure(step, error, partial);
   } finally { store.close(); }
 }
 

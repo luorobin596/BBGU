@@ -3,7 +3,7 @@ import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
 import type { z } from "zod";
 import { CaseStore, type MissingDraft } from "../../records/store.js";
-import { progressScope, type manualInput } from "../../workflows/manual-deletion.js";
+import { progressScope, type missingReply, type manualInput } from "../../workflows/manual-deletion.js";
 import { toolResult } from "../tool-result.js";
 
 type Session = { pending?: { id: string; draft: MissingDraft; expires: number } };
@@ -14,13 +14,13 @@ const stale = () => toolResult({ status: "needs_verification" }, true);
 export function startDeletionCheck(server: Server) {
   const session: Session = {};
   sessions.set(server, session);
-  return (draft: MissingDraft) => {
+  return (draft: MissingDraft, facts?: Pick<z.infer<typeof missingReply>, "evidence" | "localHistory">) => {
     if (sessions.get(server) !== session) return stale();
     const id = randomUUID();
     session.pending = { id, draft: structuredClone(draft), expires: Date.now() + 600_000 };
     setTimeout(() => { delete session.pending; }, 600_000).unref();
     return toolResult({ status: "manual_deletion_check", source: "portal", manualDeletionId: id,
-      caseNumber: draft.caseNumber, intervals: draft.intervals,
+      ...facts, caseNumber: draft.caseNumber, intervals: draft.intervals,
       coverage: { checkedProgress: progressScope, matchCount: 0, listComplete: true },
       ...(draft.handoff && { operation: draft.handoff.operation }),
       message: "平台各進度均查無此案，本機尚未補記。" });

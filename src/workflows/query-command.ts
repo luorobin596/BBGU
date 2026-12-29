@@ -52,7 +52,7 @@ function matchesShift(q: QueryRequest, shift: Interval) {
 function localMatches(store: CaseStore, q: QueryRequest) {
   if (q.practitionerId || q.practitionerName) return [];
   const codes = q.institutionName ? store.findInstitutions(q.institutionName).map(i => i.code) : [];
-  return store.matchingCases(q.category, q).filter(row => (row.actual.length ? row.actual : row.prefill).some(shift => {
+  return store.matchingCases(q.category, q, true).filter(row => (row.actual.length ? row.actual : row.prefill).some(shift => {
     if (!matchesShift(q, shift)) return false;
     if (!q.institutionName || codes.includes(shift.institutionCode)) return true;
     const names = store.previewNames(row.localId, shift);
@@ -60,9 +60,18 @@ function localMatches(store: CaseStore, q: QueryRequest) {
   }));
 }
 
+function historyOf(store: CaseStore, record: RegistrationRecord) {
+  const event = record.events.slice().reverse().find(e => ["已刪除", "manual:已刪除", "rechecked:已刪除"].includes(String(e.result)));
+  const source = event?.result === "已刪除" ? "verified_operation" : event?.result === "manual:已刪除" ? "manual" :
+    event?.result === "rechecked:已刪除" ? "rechecked" : "unknown";
+  return { progress: record.progress, operations: store.removalHistory(record.caseNumber!),
+    ...(record.progress === "已刪除" && { deletion: { source, recordedAt: event?.occurredAt ?? null } }) };
+}
+
 export async function executeQuery(store: CaseStore, request: QueryRequest,
   search: (filter: ListQuery) => Promise<List>, details: (number: string) => Promise<Interval[]>,
-  report: (step: string) => void = () => {}) {
+  report: (step: string) => void = () => {},
+  checkpoint?: (evidence: import("./query-evidence.js").Evidence) => void) {
   validateQueryRequest(request);
   const summary = (record: RegistrationRecord) => caseSummary(store, record);
   checkKnownInstitution(store, { code: request.institutionCode, name: request.institutionName });
@@ -81,12 +90,14 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       !request.practitionerId && !request.practitionerName) {
     const history = store.findByNumber(request.caseNumber);
     if (history?.category === "register" && history.progress === "已刪除")
-      return { status: "ok", cases: [summary(history)] };
+      return { status: "ok", cases: [summary(history)], localHistory: historyOf(store, history) };
   }
   const matches = localMatches(store, request);
   if (request.localOnly) {
     const rows = progress ? matches.filter(row => row.progress && progress.includes(row.progress)) : matches;
-    return { status: "ok" as const, cases: rows.map(summary) };
+    const row = rows.length === 1 && (localId || request.caseNumber) ? rows[0] : undefined;
+    return { status: "ok" as const, cases: rows.map(summary),
+      ...(row?.caseNumber && { localHistory: historyOf(store, row) }) };
   }
   if (!localId && !request.caseNumber && matches.length && !request.intent && !progress)
     return { status: "needs_confirmation", cases: matches.map(summary), choices: ["status", "discover"] };
@@ -150,6 +161,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   const statusTarget = statusOnly && identified?.category === "register" && identified.caseNumber === query.caseNumber
     && query.caseNumber ? identified : undefined;
   const checkedProgress: string[] = [];
+  const caseOnly = !query.dates && !query.institutionCode && !query.institutionName && !query.practitionerId && !query.practitionerName;
   for (const statuses of groups) {
     const result = await search({ ...query, progress: statuses });
     if (result.total !== result.cases.length || new Set(result.cases.map(row => row.caseNumber)).size !== result.total ||
@@ -159,6 +171,8 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       break;
     }
     checkedProgress.push(...statuses);
+    if (query.caseNumber) checkpoint?.({ caseNumber: query.caseNumber, caseOnly, requestedProgress: requested,
+      checkedProgress: [...checkedProgress], matchCount: seen.size + result.cases.length, listComplete: false, outcome: "incomplete" });
     for (const row of result.cases) {
       report("同步本機案件進度");
       seen.add(row.caseNumber);
@@ -253,25 +267,23 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
     if (saved.caseNumber === row.caseNumber && saved.progress === row.progress)
       results.set(saved.localId, summary(saved));
   }
-  if (draft && listComplete && complete && !seen.size) {
-    const current = store.deletionCandidate(draft.localId, draft.caseNumber);
-    if (current && current.handoff?.requestId === draft.handoff?.requestId && current.revision === draft.revision && current.lastCheckedAt === draft.lastCheckedAt &&
-        sameIntervals(current.intervals, draft.intervals))
-      return { status: "manual_deletion_check" as const, cases: [], draft };
-  }
-  const hasExternal = [...results.values()].some(row => row.verification === "candidate");
-  const caseOnly = !query.dates && !query.institutionCode && !query.institutionName && !query.practitionerId && !query.practitionerName;
+
   const evidence = query.caseNumber && !forCancellation ? {
     caseNumber: query.caseNumber, caseOnly, requestedProgress: requested, checkedProgress, matchCount: seen.size, listComplete,
     outcome: !listComplete ? "incomplete" as const : conflict ? "conflict" as const : seen.size ? "found" as const :
       caseOnly && progressScope.every(s => checkedProgress.includes(s)) ? "not_found" as const : "not_found_in_scope" as const,
   } : undefined;
   const history = evidence && store.findByNumber(evidence.caseNumber);
+  if (draft && history && evidence?.outcome === "not_found" && listComplete && complete && !seen.size) {
+    const current = store.deletionCandidate(draft.localId, draft.caseNumber);
+    if (current && current.handoff?.requestId === draft.handoff?.requestId && current.revision === draft.revision && current.lastCheckedAt === draft.lastCheckedAt &&
+        sameIntervals(current.intervals, draft.intervals))
+      return { status: "manual_deletion_check" as const, cases: [], draft, evidence, localHistory: historyOf(store, history) };
+  }
+  const hasExternal = [...results.values()].some(row => row.verification === "candidate");
   return { status: candidates.length > 1 || hasExternal ? "needs_confirmation" : complete && results.size ? "ok" : "pending_verification",
     ...(evidence && { evidence }),
-    ...(history && history.category === query.category && { localHistory: {
-      progress: history.progress, operations: store.removalHistory(evidence!.caseNumber),
-    } }),
+    ...(history && history.category === query.category && { localHistory: historyOf(store, history) }),
     ...(draft && { coverage: { checkedProgress, matchCount: seen.size, listComplete } }),
     ...(!listComplete ? { incompleteList: true } : {}), cases: [...results.values()], ...(missingDetails ? { missingDetails } : {}) };
 }

@@ -27,6 +27,7 @@ export class QuerySession {
   async query(input: QueryRequest) {
     if (this.stopped) throw Error("closed_query_session");
     const store = this.api.createStore();
+    let partial: import("../workflows/query-evidence.js").Evidence | undefined;
     let step = "同步本機案件進度";
     const trace = (next: string) => { step = next; console.error("目前步驟：" + step); };
     let searched = false;
@@ -54,7 +55,7 @@ export class QuerySession {
       }, number => {
         trace("瀏覽案件並核對機構及實際起訖");
         return this.api.readSupportIntervals(this.current!.context.pages()[0], number);
-      }, trace);
+      }, trace, snapshot => { partial = snapshot; });
       return { ...result, source: searched ? "portal" : "local" };
     } catch (error) {
       if (error instanceof Error && ["unexpected_origin", "portal_login_required", "portal_menu_unavailable"].includes(error.message))
@@ -64,7 +65,7 @@ export class QuerySession {
         return { status: "failed" as const, stage: step, reason: error instanceof SessionInUseError ? "專用視窗仍在使用" : "操作未完成" };
       }
       if (step === "同步本機案件進度" && error instanceof Error && ["invalid_query", "missing_query_key", "invalid_dates", "portal_date_limit", "case_download_unsupported"].includes(error.message)) throw error;
-      return describeQueryFailure(step, error);
+      return describeQueryFailure(step, error, partial);
     } finally { store.close(); }
   }
 

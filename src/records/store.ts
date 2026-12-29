@@ -447,15 +447,15 @@ export class CaseStore {
     return this.matchingCases("register", filter);
   }
 
-  matchingCases(category: Category, filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string }) {
+  matchingCases(category: Category, filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string }, history = false) {
     const { localId, caseNumber, dates, institutionCode } = filter;
     if (!localId && !caseNumber && !dates) return [];
     const rows = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
-      WHERE c.category=? AND coalesce(c.progress,'') NOT IN ('已刪除','申請撤案') AND i.source=CASE WHEN c.state='submitted' THEN 'actual' ELSE 'prefill' END
+      WHERE c.category=? AND (? OR coalesce(c.progress,'') NOT IN ('已刪除','申請撤案')) AND i.source=CASE WHEN c.state='submitted' THEN 'actual' ELSE 'prefill' END
       AND (? IS NULL OR c.localId=? OR c.localId=(SELECT canonicalId FROM registration_links WHERE localId=?))
       AND (? IS NULL OR c.caseNumber=?) AND (? IS NULL OR i.institutionCode=?)
       AND (? IS NULL OR (substr(i.startAt,1,10)<=? AND substr(i.endAt,1,10)>=?))`)
-      .all(category,localId ?? null,localId ?? null,localId ?? null,caseNumber ?? null,caseNumber ?? null,
+      .all(category,Number(history && !!(localId || caseNumber)),localId ?? null,localId ?? null,localId ?? null,caseNumber ?? null,caseNumber ?? null,
         institutionCode ?? null,institutionCode ?? null,dates?.from ?? null,dates?.to ?? null,dates?.from ?? null);
     return rows.map(row => this.read(String(row.localId))!);
   }
