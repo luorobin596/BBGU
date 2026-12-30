@@ -3,8 +3,8 @@
 ## 1. 實作與驗收
 
 - [ ] 1.1 已核准案件禁止變更、撤銷、註銷或刪除。未送審刪除整筆申請，審核中申請撤案。變更時間或地點均先核實原案已移除，再重新登錄，保留其餘班次。驗收本人登入、單選查詢、整案人工停點、取消及中斷恢復、同一工作階段連續操作。
-  規格依據：[cancel](specs/cancel/spec.md)、[case-query](../add-case-query/specs/case-query/spec.md)
-  前置工作：[case-query 1.1](../add-case-query/tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/workflows/cancel.ts、src/browser/cancel.ts、src/mcp/tools/cancel.ts、skills/cancel/SKILL.md、tests/cancel.spec.ts。
+  規格依據：[cancel](specs/cancel/spec.md)、[case-query](../../specs/case-query/spec.md)
+  前置工作：[case-query 1.1](../archive/2026-12-30-add-case-query/tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/workflows/cancel.ts、src/browser/cancel.ts、src/mcp/tools/cancel.ts、skills/cancel/SKILL.md、tests/cancel.spec.ts。
 
 2026-12-13 已依錄製接上共用 CLI、具名 MCP 與人工確認。離線測試涵蓋單選回查、核准鎖定、整案處理與重登。實站停點、結果證據、登入沿用與跨入口比對仍待[本人驗收](../add-cancel/acceptance.md)。
 
@@ -57,3 +57,11 @@
 已完成共用回執實作與虛構資料測試，正式站取消撤案後的回執補驗待完成。
 
 未送審實站刪除已驗證案件 11512271084，回執 deleted，SQLite 已刪除且無重登。5.2 的審核中撤案仍需依各項證據完成。
+
+## 本輪驗收對帳
+
+- 1.1 為總項，沿用 5.2、6.2、7.2、8.2、9.1 的證據，不需為總項另外重跑。
+- 5.2：未送審整案刪除與審核中撤案停點已有紀錄，見 browser-checklist.md 的 3.1、3.3、3.5 及 1/21 刪除補驗。仍需對照本人核實案件的新版全案來源與撤案回執。
+- 6.2：離線已驗證拒絕、過期、錯案及重複補記。對話追問的原請求及不重送證據與 add-case-query 7.2 共用。
+- 7.2、8.2：原生與本人核實的查詢及人工停點已有部分紀錄，見 S4、S5。新版全案來源與本人核實審核中撤案取消後的讀回仍需核對。缺項及衝突已由離線測試覆蓋。
+- 9.1：S4 取消撤案後查回審核中見 3.5。更新後的 not_applied 回執及 S5 取消撤案仍待實站核對。

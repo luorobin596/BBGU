@@ -188,14 +188,14 @@
       "payload": "12d2d7ded915c7a35a2f4836e4d67f5427a9ff73938632ad11661f9a3b69e2de",
       "environment": "2cbd80fa700202255b312e28d7d29e6e953eeb9ac5083d975f82a143d5f13506",
       "result": "retested",
-      "evidence": "openspec/changes/add-case-query/session-4.2-assessment.md"
+      "evidence": "openspec/changes/archive/2026-12-30-add-case-query/session-4.2-assessment.md"
     },
     {
       "build": "fc78a9f3b60e93b8327a4ac074fb587a3528d76ee234fbd410439f95850f3c5d",
       "payload": "38daf5f3e173e0bb400a29061879d9ee56d0c3c153bb886747232f57a3dc3baa",
       "environment": "7541e466ce82e1c85305672a68755a52b90ce08adf0507dd45d204eebcf7c1fb",
       "result": "retested",
-      "evidence": "openspec/changes/add-case-query/session-4.2-assessment.md#204f0e8-歷史查詢及中斷補驗"
+      "evidence": "openspec/changes/archive/2026-12-30-add-case-query/session-4.2-assessment.md#204f0e8-歷史查詢及中斷補驗"
     }
   ]
 }

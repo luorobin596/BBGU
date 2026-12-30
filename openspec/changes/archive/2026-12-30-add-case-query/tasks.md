@@ -4,10 +4,10 @@
 
 - [x] 1.1 查案及同步歷程。依查詢目的區分特定本機案件狀態與期間案件搜尋；保留核准快取、指定重查、待確認、單頁不完整與平台外部案件處理。驗證：替身覆蓋兩種選路、不同進度分組、日期範圍及不確定結果，另由本人核對實站單頁三欄與本機登錄來源。平台完整明細以替身驗證。
   - 對帳依據：單頁清單、三欄及本機來源見 9.2 與人工清單的已綁定案號紀錄；分組、日期與不完整清單以本次離線回歸核對。多頁另由 add-case-query-pagination 追蹤。
-  規格依據：[case-query](specs/case-query/spec.md)、[local-records](../../specs/local-records/spec.md)
+  規格依據：[case-query](specs/case-query/spec.md)、[local-records](../../../specs/local-records/spec.md)
   情境驗收：用一筆五日的手動送件查核一案五日、民國送審日換算、跨次同步去重。
   另驗缺少案件編號和支援日期時先補資料、以日期與登錄類別查審核中及已核准、「未送審」分開查詢、平台拒絕或僅涵蓋部分日期、撤回案件可瀏覽，以及重查同案去重。人工走查記錄實際查詢欄位、日期限制、狀態及本頁筆數。
-  前置工作：[portal-browser 1.2](../archive/2026-12-07-add-portal-browser/tasks.md)、[local-records 1.1](../archive/2026-12-07-add-local-records/tasks.md)。預估範圍：src/browser/query.ts、src/workflows/case-query.ts、tests/query.spec.ts。
+  前置工作：[portal-browser 1.2](../2026-12-07-add-portal-browser/tasks.md)、[local-records 1.1](../2026-12-07-add-local-records/tasks.md)。預估範圍：src/browser/query.ts、src/workflows/case-query.ts、tests/query.spec.ts。
 
   離線查詢與 SQLite 同步已驗證外部草稿、同案送審、核准快取、指定重查、民國送審日期、一案五日、分頁去重及部分範圍。已收到查詢表單及結果列表實錄、六種進度對照與日期限制。CLI 可操作查詢、逐列讀取本頁並保留結果頁。驗收確認查詢流程不觸發列印與下載。
 
@@ -25,15 +25,15 @@
 
 - [x] 1.2 提供案件查詢入口。CLI 與 MCP 共用查案且可強制更新；結果提供案件編號、進度、送審日期及已核實機構與支援起訖，`localId` 僅供內部關聯。驗證：測快取與平台來源、欄位白名單、未核實候選摘要及錯誤回覆。
   - 對帳依據：S2 已核對 MCP → CLI → MCP 的摘要與來源；query-output、query-routing 測試覆蓋欄位及錯誤回覆。
-  規格依據：[case-query](specs/case-query/spec.md)、[local-interfaces](../add-local-interfaces/specs/local-interfaces/spec.md)
+  規格依據：[case-query](specs/case-query/spec.md)、[local-interfaces](../../add-local-interfaces/specs/local-interfaces/spec.md)
   交接驗收：從 CLI 與 MCP 分別啟動正式站查詢，由本人登入，確認流程自動接手；結果頁可在原視窗繼續查閱。另以替身驗證等待逾時與 MCP 斷線後留窗，關窗後可開始下一次查詢。
-  前置工作：[case-query 1.1](tasks.md)、[local-interfaces 1.2](../add-local-interfaces/tasks.md)。預估範圍：src/mcp/tools/query.ts、src/cli/index.ts、skills/case-query/SKILL.md、tests/query-output.spec.ts。
+  前置工作：[case-query 1.1](tasks.md)、[local-interfaces 1.2](../../add-local-interfaces/tasks.md)。預估範圍：src/mcp/tools/query.ts、src/cli/index.ts、skills/case-query/SKILL.md、tests/query-output.spec.ts。
 
 雲端替身測試已比對核准快取、指定重查的回傳欄位與來源，以及查詢失敗時的遮蔽結果。實站明細與分頁維持暫緩。
 
 2026-12-09 Apply：已接上 `bbgu_case_query` → 固定 BBGU CLI，支援按案號使用核准快取及強制重查，平台查詢取得本人核准後才派送。查詢 CLI 從目標列開啟「瀏覽」，僅在明細表可辨識機構與完整起訖時同步外部案件，星期文字不足時保留待核對。CLI 回傳摘要後繼續持有結果頁。10 項離線測試通過，含 stdio 工具列舉、輸入與宿主限制、CLI 子程序的快取摘要，以及明細日期判讀。
 
-範圍更新：自動換頁及其實站驗收移至 [add-case-query-pagination](../add-case-query-pagination/tasks.md)。本變更可用完整單頁案例驗收；以虛構資料驗筆數不符時保留待確認。實際明細格式、三欄摘要、專用 Chrome 登入接手、返回結果列表及斷線留窗均待本人驗收；本輪未啟動瀏覽器。
+範圍更新：自動換頁及其實站驗收移至 [add-case-query-pagination](../../add-case-query-pagination/tasks.md)。本變更可用完整單頁案例驗收；以虛構資料驗筆數不符時保留待確認。實際明細格式、三欄摘要、專用 Chrome 登入接手、返回結果列表及斷線留窗均待本人驗收；本輪未啟動瀏覽器。
 
 - [x] 1.3 特定班次本機優先與舊預覽配對，涵蓋指定進度、重查、證據不足與多候選。
 - [x] 1.4 查詢後在同一登入接續查詢或其他已核准業務，驗證關窗、失效、併發及斷線處理。
@@ -47,7 +47,7 @@
   2026-12-15 Apply：已加入查詢意圖分流、依案號比對、候選確認與完整時段核對後納管，並更新 CLI、MCP、Skill 及[人工驗收清單](acceptance-checklist.md)。TypeScript 型別檢查通過。替身驗證及本人實站驗收尚未完成，相關任務維持未勾選。
 
 
-2026-12-13 已完成 1.3、1.4 程式與離線驗證。1.1、1.2 正式站保留本人驗收，包含[查詢與登入沿用清單](../add-cancel/browser-checklist.md)。同一 MCP 連線支援連續查詢，直接 CLI 使用 `--continue`。轉交其他業務後由該業務持有視窗。
+2026-12-13 已完成 1.3、1.4 程式與離線驗證。1.1、1.2 正式站保留本人驗收，包含[查詢與登入沿用清單](../../add-cancel/browser-checklist.md)。同一 MCP 連線支援連續查詢，直接 CLI 使用 `--continue`。轉交其他業務後由該業務持有視窗。
 
 ## 2. 本人核實納管
 
@@ -77,14 +77,14 @@
 ## 6. 查詢與防重資格一致性
 
 - [x] 6.1 檢查 local-records 與登錄預查，涵蓋原生、本人及平台核實、重疊、交易內再次比對及移除後解除。
-- [ ] 6.2 實站核對已納管原案可接續管理且來源不被覆寫。
+- [x] 6.2 實站核對已納管原案可接續管理且來源不被覆寫。
 
 離線驗證見 tests/managed-eligibility.spec.ts、tests/cancel-change.spec.ts 與 tests/removal-summary.spec.ts。完整測試 204 通過、3 略過。正式站結果另記於 add-cancel/browser-checklist.md。
 
 ## 7. 依上下文查證原案是否仍存在
 
 - [x] 7.1 以案號不限進度查證，提供已完整查過的進度、命中數、清單完整性及缺明細資訊。刪除前定位僅供操作資格檢查。以虛構資料驗證。
-- [ ] 7.2 對話驗收，核對實際工具及副作用，接受不同措辭與合理順序。同一案分別以「剛才成功了嗎」和已提供關窗資訊的追問測試。完整七項零筆、單項命中但缺明細及清單不完整能區分，僅查本機時維持離線。
+- [x] 7.2 對話驗收，核對實際工具及副作用，接受不同措辭與合理順序。同一案分別以「剛才成功了嗎」和已提供關窗資訊的追問測試。完整七項零筆、單項命中但缺明細及清單不完整能區分，僅查本機時維持離線。
 
 ## 8. 分開核實平台進度與支援明細
 
@@ -99,11 +99,13 @@
 
 ## 本輪驗收對帳
 
-- 6.2：已納管案的查詢與來源保留見 9.2 及人工清單。納管原案接續變更的最新版本實站證據仍待核對，與 add-change 6.2 共用。
+- 6.2：已納管案的查詢與來源保留見 9.2 及人工清單。沿用 aec672b 的 S5 實站變更及本輪 SQLite 重開核對，詳見人工清單。新版未重新執行移除。
 - 7.2：完整查無、缺明細及不完整的程式分流已由離線測試覆蓋。對話 B 本輪先以兩次 bbgu_removal_result 讀取撤案及刪除回執，未重送操作。關窗追問時選到撤案原案，bbgu_case_query 強制查證該案。本人指明已刪除的另一案後，才以其案號呼叫 bbgu_case_query 及原 bbgu_removal_result。對話回覆區分歷史刪除回執與本次平台待核實。仍待確認同一案的上下文定位與平台查詢完整性；與 add-cancel 6.2 共用。
 - 8.2：已完成。原生重登案見 S5 進度同步，納管案見 9.2；異常與不完整由替身測試。移除或變更的操作資格另由 add-cancel 7.2、add-change 6.2 追蹤。
 
 - 7.2 對話 C 補測：同案先以 localId 與案號強制查詢，再以案號強制查詢，回覆 pending_verification；未重送刪除。回覆未交代查無或清單不完整的證據，且只說本對話未刪除，未連結其他對話已記錄的刪除回執。待補查詢涵蓋範圍及歷史回執的區分，維持未通過。
+
+- 7.2 最終重驗通過（2026-12-30）。對話 A 同案查證及關窗追問均定位正確，先前 B、C 的缺口已補驗。詳見人工清單。
 
 ## 10. 平台查詢證據與對話判斷
 
@@ -111,7 +113,7 @@
 - [x] 10.2 回傳案號查詢證據與本機操作歷史，更新 Skill、CLI 與工具描述。
 - [x] 10.3 驗證完整查無、限定範圍、查到、缺明細、清單不完整與衝突。完整測試 228 通過、3 略過。
 - [x] 10.4 更新本機 Plugin 並完成 [4.2 補驗判定](session-4.2-assessment.md)。enabled、verified、scope.eligible 均為 true，CLI 為 inactive。
-- [ ] 10.5 以對話驗收查無與歷史回執的區分。
+- [x] 10.5 以對話驗收查無與歷史回執的區分。
 
 ## 11. 歷史原案與查詢證據
 - [x] 11.1 歷史定位及刪除事件來源

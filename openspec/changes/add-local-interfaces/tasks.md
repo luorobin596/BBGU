@@ -36,7 +36,7 @@
 
 - [ ] 1.4 補齊共用入口註冊。四個 workflow 可由 CLI 與 MCP 到達，所有不可逆操作由本人完成。 驗證：列舉工具並比較兩入口合法與非法輸入結果。
   規格依據：[local-interfaces](specs/local-interfaces/spec.md)
-  前置工作：[case-query 1.2](../add-case-query/tasks.md)、[cancel 1.1](../add-cancel/tasks.md)、[change 1.1](../add-change/tasks.md)。預估範圍：src/cli/index.ts、src/mcp/server.ts、tests/interface-parity.spec.ts。
+  前置工作：[case-query 1.2](../archive/2026-12-30-add-case-query/tasks.md)、[cancel 1.1](../add-cancel/tasks.md)、[change 1.1](../add-change/tasks.md)。預估範圍：src/cli/index.ts、src/mcp/server.ts、tests/interface-parity.spec.ts。
 
 ## 1.1 實測紀錄
 

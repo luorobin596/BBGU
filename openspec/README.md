@@ -9,7 +9,8 @@
 |---|---|---|
 |[local-records](specs/local-records/spec.md)|本機紀錄與設定|無|
 |[portal-browser](specs/portal-browser/spec.md)|專用 Chrome 與受控頁面動作|無|
-|[case-query](changes/add-case-query/specs/case-query/spec.md)|查案、同步與送審結果核對|records、browser|
+|[case-query](specs/case-query/spec.md)|查案、同步與送審結果核對|records、browser|
+|[institution-resolution](specs/institution-resolution/spec.md)|機構查找與本人確認|無|
 |[register](specs/register/spec.md)|準備登錄|query、records、browser|
 |[change](changes/add-change/specs/change/spec.md)|刪除或撤案後重新登錄|query、records、browser、register、cancel|
 |[cancel](changes/add-cancel/specs/cancel/spec.md)|準備撤案或註銷|query、records、browser|

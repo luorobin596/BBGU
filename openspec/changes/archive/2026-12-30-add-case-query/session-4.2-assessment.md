@@ -6,7 +6,7 @@
 
 ## 範圍
 
-相對前版僅變更 CLI 查詢輸出、MCP 查詢、紀錄層唯讀歷史、查詢流程與證據模組及 Case Query Skill。共用通訊、授權、隔離、瀏覽器生命週期及復原程式未變。沿用[前次宿主隔離證據](../add-shared-browser-session/platform-4.2.md)及[278475f 補驗紀錄](../archive/2026-12-28-scope-session-revalidation/assessment.md#278475f-機構與撤案補驗)。
+相對前版僅變更 CLI 查詢輸出、MCP 查詢、紀錄層唯讀歷史、查詢流程與證據模組及 Case Query Skill。共用通訊、授權、隔離、瀏覽器生命週期及復原程式未變。沿用[前次宿主隔離證據](../../add-shared-browser-session/platform-4.2.md)及[278475f 補驗紀錄](../2026-12-28-scope-session-revalidation/assessment.md#278475f-機構與撤案補驗)。
 
 專案一般權限檢查回報上層 14、程式 100、依賴 4309、Node 1、啟用檔 1、共用項目 2 均 denied，4 項 absent，allowed 與 unknown 均為零。CLI 回報 shared=disabled、caller=denied。安裝模組以虛構資料及暫存 SQLite 驗證完整查無、清單不完整、衝突及 MCP 歷史回執回傳。正式站及對話驗收另行進行。
 
