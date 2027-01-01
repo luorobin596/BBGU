@@ -3,6 +3,8 @@ import { prepareRegister } from "../src/browser/register";
 import { registerPage } from "./fixtures/register-page.mjs";
 import { portalHome } from "../src/browser/portal";
 
+test.beforeEach(async ({ context }) => { await context.route("**/*", route => route.abort()); });
+
 test("one preview includes multiple locations and their separate intervals", async ({ page }) => {
   page.setDefaultTimeout(2500);
   await page.route(portalHome, route => route.fulfill({ contentType: "text/html; charset=utf-8", body: registerPage }));

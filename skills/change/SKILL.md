@@ -24,12 +24,12 @@ description: >-
 
 ## 4. Workflow
 
-1. 依第 6 節核對目標機構。變更前核對重登全案。replacement 及保留時段的 institutions 依各自目標代碼帶入 name、code、city、district、kind（medical 或 other）。班別依目標機構查取，核對起訖後再移除原案。
+1. 依第 6 節核對目標地點。變更前逐段核對重登全案。replacement 帶入目標地點的 name、code、city、district、kind（medical 或 other）及可得地址。保留時段沿用原案快照。班別依已選 locationId 查取，核對起訖後再移除原案。
 2. `bbgu_removal_lookup` 提供本機原案定位。多筆由本人選定，操作前重新核對唯一原案及資格。
 3. 說明原案全部時段都會被移除。說明重登需本人另行確認送件。核對新舊班次並取得本人確認後，呼叫 `bbgu_change`，傳原案條件與 `changes`。
    - 每項 `original` 包含 institutionCode、startAt、endAt（臺灣時間 YYYY-MM-DDTHH:mm）。
    - 每項 `replacement` 包含 code、name 及 times 內一組 startDate、endDate、startTime、endTime（YYYY-MM-DD、HHmm）。
-   - 其他機構可用 institutions 陣列補 code 和 name。
+   - 舊案缺少地點資料時，先由本人核對各段，使用 originalLocations 對應原時段與完整地點。
 4. 收到 accepted 後保存 requestId。請本人在專用 Chrome 登入，核對「BBGU 全案時段」和平台案號，親自決定是否確認。
 5. `bbgu_removal_result` 以 requestId 讀取本機操作回執。
 

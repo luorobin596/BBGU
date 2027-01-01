@@ -4,6 +4,7 @@ import { formalRegisterEnabled } from "../mcp/register-activation.js";
 import { CaseStore } from "../records/store.js";
 import { runRegisterCommand } from "../workflows/register-command.js";
 import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
+import { registrationDetails, parseRegistration } from "../workflows/register.js";
 import { launchGrantInput, maxLaunchInputBytes, parseLaunchInput } from "../workflows/register-launch-input.js";
 
 export async function runRegisterLaunch(value: unknown, createStore = () => new CaseStore(),
@@ -14,6 +15,7 @@ export async function runRegisterLaunch(value: unknown, createStore = () => new 
   const store = createStore();
   try {
     checkKnownInstitutions(store, command.groups.flat());
+    registrationDetails(parseRegistration({ groups: command.groups }), store);
     if (!store.registerLaunches.accept(grant)) return;
     let session: Awaited<ReturnType<typeof openSession>>;
     try {

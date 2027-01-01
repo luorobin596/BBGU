@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { inspectQueryPage, validateListQuery } from "../src/browser/query";
 import { portalHome } from "../src/browser/portal";
 
+test.beforeEach(async ({ context }) => { await context.route("**/*", route => route.abort()); });
+
 test("reads recorded columns and stays on results without opening print links", async ({ page }) => {
   let printRequests = 0;
   await page.route("**/print/*", route => {

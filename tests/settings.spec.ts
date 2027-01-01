@@ -108,9 +108,14 @@ test("decline, timeout, changed contents and stale values close requests without
     if (scenario === "timeout") return new Promise(() => {});
     const db = new DatabaseSync(file);
     try {
+      db.function("bbgu_write_v2", () => 1);
       if (scenario === "changed") db.prepare("UPDATE setting_requests SET payload=replace(payload, '10:00', '11:00') WHERE id=?")
         .run(String(requestId));
-      else db.prepare("UPDATE institution_shifts SET endTime='12:30' WHERE institutionCode=?").run(institutionCode);
+      else {
+        const concurrent = new CaseStore(file);
+        try { concurrent.saveInstitutionShift(institutionCode, { ...shift, endTime: "12:30" }); }
+        finally { concurrent.close(); }
+      }
     } finally {
       db.close();
     }

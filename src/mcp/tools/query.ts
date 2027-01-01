@@ -14,20 +14,24 @@ import type { RequestId } from "@modelcontextprotocol/sdk/types.js";
 import { validateQueryRequest } from "../../workflows/query-command.js";
 import { queryFailure } from "../../cli/query-failure.js";
 import { toolResult } from "../tool-result.js";
+import { locationFields, locationSnapshot } from "../../records/location-schema.js";
 
 const progress = z.enum(["未送審", "審核中", "已核准", "不核准", "退回", "註銷", "申請撤案"]);
 const field = z.string().trim().min(1).max(128);
 const interval = z.strictObject({ institutionCode: field, startAt: field, endAt: field });
+const displayedInterval = interval.extend({ location: locationSnapshot.optional() });
 const input = z.strictObject({
   category: z.enum(["register", "change", "cancel"]), progress: z.array(progress).min(1).max(7).optional(),
   startTime: z.string().optional(), endTime: z.string().optional(),
   forCancellation: z.boolean().optional(), localId: z.uuid().optional(),
   caseNumber: field.optional(), dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
-  institutionName: field.optional(), institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
+  institutionName: field.optional(), locationId: z.uuid().optional(),
+  institutionCode: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
   cancelledWithdrawalRequestId: z.uuid().optional().describe(
     "本人已在平台取消撤案時，提供原撤案或變更 requestId，搭配 register、案號、intent=status 及 forceRefresh=true。查證仍審核中後更新該次回執為 not_applied。"),
   candidateId: z.uuid().optional(), bindLocalId: z.uuid().optional(),
   institutionNames: z.array(field.regex(/^[^\p{Cc}\p{Cf}]+$/u)).min(1).max(100).optional(),
+  institutionLocations: z.array(locationFields).min(1).max(100).optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional().describe(
     "依對話已確定的操作方式填寫。status 用於向平台核對特定既有案件的進度，discover 用於依條件搜尋平台案件，adopt 用於將選定案件納入本機管理。" +
     "僅提供日期詢問申請進度且查詢方式未明時，省略 intent，先比對本機紀錄。"
@@ -41,7 +45,8 @@ const reply = z.union([queryFailure, missingReply, z.strictObject({
   choices: z.array(z.enum(["status", "discover"])).optional(),
   cases: z.array(z.strictObject({ localId: z.uuid().optional(), caseNumber: field.nullable(), progress: field,
     progressVerified: z.literal(true).optional(), detailSource: z.enum(["local","user","platform"]).optional(), institutionNames: z.array(field.nullable()).optional(),
-    portalIntervals: z.array(interval).optional(), submittedDate: z.iso.date().nullable(), intervals: z.array(interval), verification: z.enum(["known", "candidate", "incomplete"]) })),
+    portalIntervals: z.array(displayedInterval).optional(), submittedDate: z.iso.date().nullable(),
+    intervals: z.array(displayedInterval), verification: z.enum(["known", "candidate", "incomplete"]) })),
 })]);
 export const queryTool = { name: "bbgu_case_query", description: "查詢報備支援案件，包含登錄後查案號、確認是否保存及詢問能否取消。僅查本機傳 localOnly=true，亦支援平台查證、期間搜尋及納管。回傳案件編號、進度、送審日期、機構及起訖時間。沿用唯一完整的已保存或本次已確認機構，其他機構先公開查找並請本人確認全名、縣市、行政區、類別與代碼。先查本機案件；needs_confirmation 含 choices 時詢問本人查既有案狀態或搜尋期間其他案件，再傳 intent。progressVerified=true 表示平台已核實案號、進度與送審日，verification 僅描述明細。本機預填須標示來源，平台僅有三欄時可由本人核實機構及全案時段，以 intent=adopt、candidateId、institutionNames、adoptIntervals 及本人最終核准納管，平台缺明細時標示本人核實。原案號搭配 intent=status、forceRefresh=true 且省略 progress 可查核各進度。evidence 說明本次查詢範圍與結果，localHistory 提供該案本機歷史回執。forCancellation 僅定位刪除前狀態。manual_deletion_check 表示完整查無，operation 表示有待核實的原操作，補記另需核准。保留專用 Chrome 可接續操作。",
   inputSchema: z.toJSONSchema(input, { target: "draft-07" }) as { type: "object" } };
@@ -60,11 +65,11 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
   const parsed = input.safeParse(args);
   if (!parsed.success) return toolResult({ status: "invalid_input" }, true);
   const { cancelledWithdrawalRequestId, ...payload } = parsed.data;
-  const { candidateId, bindLocalId, institutionNames, ...query } = payload;
+  const { candidateId, bindLocalId, institutionNames, institutionLocations, ...query } = payload;
   if (cancelledWithdrawalRequestId && (query.category !== "register" || !query.caseNumber ||
       query.intent !== "status" || !query.forceRefresh || query.progress))
     return toolResult({ status: "invalid_input" }, true);
-  if (query.intent !== "adopt" && (candidateId || bindLocalId || institutionNames))
+  if (query.intent !== "adopt" && (candidateId || bindLocalId || institutionNames || institutionLocations))
     return toolResult({ status: "invalid_input" }, true);
   try { validateQueryRequest(query); } catch (error) {
     return toolResult({ status: error instanceof Error && error.message === "missing_query_key" ? "needs_input" : "invalid_input" }, true);
@@ -74,7 +79,7 @@ export async function callQuery(server: Server, enabled: boolean, args: unknown,
     if (!candidateId || !institutionNames || query.category !== "register" || !query.caseNumber || !query.adoptIntervals)
       return toolResult({ status: "needs_input" }, true);
     return confirmAdoption(server, { candidateId, bindLocalId, institutionNames, caseNumber: query.caseNumber,
-      adoptIntervals: query.adoptIntervals }, callId, signal);
+      adoptIntervals: query.adoptIntervals, institutionLocations }, callId, signal);
   }
   const remember = beginSearch(server);
   const offerDeletion = startDeletionCheck(server);

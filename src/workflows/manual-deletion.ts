@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { validInterval } from "./original-registration.js";
+import { locationSnapshot } from "../records/location-schema.js";
 
 const identifier = z.string().regex(/^[A-Za-z0-9-]{1,32}$/);
 import { progressScope, queryEvidence, localQueryHistory } from "./query-evidence.js";
@@ -19,7 +20,7 @@ export const missingReply = z.strictObject({
     handoff: z.strictObject({ requestId: z.uuid(), operation: z.enum(["cancel", "change"]) }).optional(),
     localId: z.uuid(), caseNumber: identifier, revision: z.number().int().positive(), lastCheckedAt: z.string().nullable(),
     intervals: z.array(z.strictObject({
-      institutionCode: identifier, startAt: z.string(), endAt: z.string(),
+      institutionCode: identifier, startAt: z.string(), endAt: z.string(), location: locationSnapshot.optional(),
     }).refine(validInterval)).min(1),
   }),
 });

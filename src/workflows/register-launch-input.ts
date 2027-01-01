@@ -5,6 +5,7 @@ const text = z.string().trim().min(1).max(128).regex(/^[^\p{Cc}\p{Cf}]+$/u);
 const interval = z.strictObject({ startDate: text, startTime: text, endDate: text, endTime: text });
 const visit = z.strictObject({
   name: text, code: z.string().trim().regex(/^[A-Za-z0-9-]{1,32}$/).optional(),
+  locationId: z.uuid().optional(), address: text.optional(), optionKey: text.optional(), distinctLocation: z.literal(true).optional(),
   city: text.optional(), district: text.optional(), kind: z.enum(["medical", "other"]).optional(),
   times: z.array(interval).min(1),
 });

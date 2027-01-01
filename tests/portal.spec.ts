@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 import { openSection, portalHome, sections, type Section } from "../src/browser/portal";
 import { validateVisits } from "../src/browser/register";
 
+test.beforeEach(async ({ context }) => { await context.route("**/*", route => route.abort()); });
+
 for (const section of Object.keys(sections) as Section[]) {
   test("manual login before " + section, async ({ page }) => {
     await page.route(portalHome, route => route.fulfill({ contentType: "text/html; charset=utf-8", body:

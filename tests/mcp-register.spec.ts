@@ -18,7 +18,7 @@ const browserEnv = Object.fromEntries(
 );
 const call = {
   name: "bbgu_register_prepare",
-  arguments: { groups: [[{ name: "甲機構", code: "A", times: [{
+  arguments: { groups: [[{ name: "甲機構", code: "A", city: "臺北市", district: "中正區", kind: "medical", times: [{
     startDate: "2027-12-03", endDate: "2027-12-03", startTime: "1730", endTime: "2130",
   }] }]] },
 };
@@ -169,8 +169,9 @@ test("offline stdio Register looks up an unknown institution, saves settings and
     expect(preview).toMatchObject({ status: "ready_for_review" });
     const store = new CaseStore(join(folder, "cases.sqlite"));
     try {
-      expect(store.read(String(preview.localId))?.prefill).toEqual([{
+      expect(store.read(String(preview.localId))?.prefill).toMatchObject([{
         institutionCode: "A", startAt: "2027-12-05T17:30", endAt: "2027-12-05T21:30",
+        location: { name: "甲機構", city: "臺北市", district: "中正區", kind: "medical", source: "user" },
       }]);
     } finally {
       store.close();

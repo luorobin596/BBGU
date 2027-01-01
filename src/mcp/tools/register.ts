@@ -4,7 +4,8 @@ import { createPortalNavigator } from "../../browser/portal.js";
 import { lookupRegisterCode } from "../../browser/register.js";
 import { CaseStore } from "../../records/store.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../../workflows/register-command.js";
-import { parseRegistration, type RegistrationResult } from "../../workflows/register.js";
+import { parseRegistration, registrationDetails, type RegistrationResult } from "../../workflows/register.js";
+import { LocationResolutionError } from "../../workflows/institution-resolution.js";
 
 const text = z.string().trim().min(1);
 const time = z.strictObject({
@@ -13,6 +14,7 @@ const time = z.strictObject({
 });
 const visit = z.strictObject({
   name: text, code: text.optional(), city: text.optional(), district: text.optional(),
+  locationId: z.uuid().optional(), address: text.optional(), optionKey: text.optional(), distinctLocation: z.literal(true).optional(),
   kind: z.enum(["medical", "other"]).optional(), times: z.array(time).min(1),
 });
 const input = z.strictObject({
@@ -27,8 +29,8 @@ export const registerTool = {
 
 export const institutionLookupInput = z.strictObject({
   name: text.max(128), city: text.max(32), district: text.max(32), kind: z.enum(["medical", "other"]),
-  keyword: text.min(2).max(128),
-}).refine(({ name, keyword }) => name.includes(keyword) && !/(醫院|診所)/.test(keyword));
+  address: text.max(128).optional(), optionKey: text.max(128).optional(), keyword: text.min(2).max(128),
+}).refine(({ name, keyword }) => name.includes(keyword));
 export const institutionLookupTool = {
   name: "bbgu_register_lookup_institution",
   description: "在專用 Chrome 以已核對全名、地區、類別與名稱關鍵字查出唯一機構代碼。",
@@ -40,7 +42,8 @@ export function registrationInput(value: unknown) {
 
 type GroupResult = Pick<RegistrationResult, "status" | "localId">;
 export type RegisterReply = GroupResult & { groups?: GroupResult[] } |
-  { status: "host_unverified" | "invalid_input" | "session_in_use" | "failed" };
+  { status: "host_unverified" | "invalid_input" | "session_in_use" | "failed" | "needs_institution_confirmation";
+    candidates?: import("../../records/locations.js").Location[] };
 
 type Session = Awaited<ReturnType<typeof openSession>>;
 export function createRegistrationRunner(open: () => Promise<Session>, createStore: () => CaseStore) {
@@ -94,6 +97,12 @@ export function createRegistrationRunner(open: () => Promise<Session>, createSto
         store = createStore();
       } catch {
         return { status: "failed" };
+      }
+      try {
+        if ("input" in command) registrationDetails(command.input, store);
+      } catch (error) {
+        store.close();
+        return { status: "needs_institution_confirmation", ...(error instanceof LocationResolutionError ? { candidates: error.candidates } : {}) };
       }
       try {
         session = lookupSession;

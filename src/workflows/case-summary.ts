@@ -7,11 +7,14 @@ export type Summary = { progressVerified?: true; localId?: string; caseNumber: s
 export function caseSummary(store: CaseStore, record: RegistrationRecord): Summary {
   const intervals = record.actual.length ? record.actual : record.prefill;
   const local = !record.detailSource && record.category === "register" && record.prefill.length > 0;
-  const names = record.institutionNames ?? (local ? intervals.map(shift => {
+  const names = intervals.map((shift, index) => {
+    if (shift.location) return shift.location.name;
+    if (record.institutionNames?.[index]) return record.institutionNames[index];
+    if (!local) return null;
     const matches = [...new Set(store.previewNames(record.localId, shift))];
     if (matches.length > 1) return null;
-    return matches[0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
-  }) : undefined);
+    return matches[0] ?? null;
+  });
   return { localId: record.localId, caseNumber: record.caseNumber, progress: record.progress ?? "待確認",
     submittedDate: record.submittedDate, intervals,
     ...(local ? { detailSource: "local" as const } : record.detailSource ? { detailSource: record.detailSource } : {}),

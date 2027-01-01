@@ -3,6 +3,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { chromium } from "playwright";
 import { portalHome } from "../../dist/browser/portal.js";
 import { registerPage } from "./register-page.mjs";
+import { sharedRegisterPage } from "./shared-register-page.mjs";
 
 os.homedir = () => process.env.BBGU_TEST_DIRECTORY;
 syncBuiltinESMExports();
@@ -60,7 +61,10 @@ chromium.launch = async options => {
     const actions = [];
     await context.exposeBinding("fixtureAction", (_, event) => actions.push(event));
     await context.route("**/*", route => {
-      const pages = new Map([[portalHome, banner], [registerUrl, registerPage.replace("DEMO-001", "DEMO-" + actions.length)], [queryUrl, queryPage]]);
+      const register = process.env.BBGU_TEST_SHARED_LOCATIONS
+        ? sharedRegisterPage(JSON.parse(process.env.BBGU_TEST_SHARED_LOCATIONS), "reorder")
+        : registerPage.replace("DEMO-001", "DEMO-" + actions.length);
+      const pages = new Map([[portalHome, banner], [registerUrl, register], [queryUrl, queryPage]]);
       const body = pages.get(route.request().url());
       if (body === undefined) return route.abort();
       if (route.request().url() === registerUrl) actions.push("prepare");

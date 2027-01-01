@@ -13,7 +13,7 @@ test("compiled Register CLI hands off grouped previews and checks unresolved res
   const folder = info.outputPath("cli-fixture");
   await mkdir(folder, { recursive: true });
   const visit = (code: string, day: string) => ({
-    name: code === "A" ? "甲機構" : "乙機構", code,
+    name: code === "A" ? "甲機構" : "乙機構", code, city: "臺北市", district: "中正區", kind: "medical",
     times: [{ startDate: "2027-12-" + day, endDate: "2027-12-" + day, startTime: "1730", endTime: "2130" }],
   });
   const input = join(folder, "register.json");

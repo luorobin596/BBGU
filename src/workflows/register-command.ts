@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from "playwright";
 import { createPortalNavigator } from "../browser/portal.js";
 import { inspectQueryPage, validateListQuery } from "../browser/query.js";
 import { lookupRegisterCode, prepareRegister } from "../browser/register.js";
-import type { CaseStore } from "../records/store.js";
+import type { CaseStore, Interval } from "../records/store.js";
 import { registrationListEvidence } from "./case-query.js";
 import type { RegistrationSearch } from "./check-shifts.js";
 import { reconcileRegistration } from "./reconcile.js";
@@ -23,7 +23,7 @@ export async function checkRegistrationWithSessionInUse(store: CaseStore, comman
 
 export async function runRegisterCommand(context: BrowserContext, store: CaseStore, command: RegistrationCommand,
   report: (step: string) => void, failed: (error: unknown, step: string) => void,
-  publish: (result: RegistrationResult) => void, launch?: { localId: string; reviewTimeout?: number; requireAll?: boolean },
+  publish: (result: RegistrationResult) => void, launch?: { localId: string; reviewTimeout?: number; requireAll?: boolean; preserved?: readonly Interval[] },
   open = createPortalNavigator(), managed?: { control: Page; onPreview: (page: Page) => void }) {
   let closed = false;
   const markClosed = () => { closed = true; };
@@ -74,7 +74,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
         failed(error, step);
         throw Error("register_lookup_failed");
       }
-    }, !launch);
+    }, !launch, true);
     await runRegistration(store, groups, {
       search: query => {
         const dates = query.dates;
@@ -109,7 +109,7 @@ export async function runRegisterCommand(context: BrowserContext, store: CaseSto
       },
       interrupted: () => interrupted || closed || (launch !== undefined && control.isClosed()),
       report: publish,
-      launchId: launch?.localId, requireAll: launch?.requireAll,
+      launchId: launch?.localId, requireAll: launch?.requireAll, preserved: launch?.preserved,
     });
   } finally { context.off("close", markClosed); }
 }

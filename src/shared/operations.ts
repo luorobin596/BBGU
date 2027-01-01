@@ -1,7 +1,7 @@
 import { CaseStore } from "../records/store.js";
 import { executeQuery, type QueryRequest } from "../workflows/query-command.js";
 import { inspectQueryPage, readSupportIntervals } from "../browser/query.js";
-import { parseRegistration } from "../workflows/register.js";
+import { parseRegistration, registrationDetails } from "../workflows/register.js";
 import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
 import { parseLaunchInput } from "../workflows/register-launch-input.js";
 import { runRegisterCommand } from "../workflows/register-command.js";
@@ -66,6 +66,7 @@ export function handler(browser: ManagedBrowser, createStore = () => new CaseSto
     try {
       const groups = command === "register" ? parseLaunchInput(JSON.parse(input.input)).groups : parseRegistration(input);
       checkKnownInstitutions(store, groups.flat());
+      registrationDetails(parseRegistration({ groups }), store);
       if (command === "register") {
         if (!store.registerLaunches.accept(input)) return { status: "request_closed" };
         publish({ status: "accepted", localId: id });

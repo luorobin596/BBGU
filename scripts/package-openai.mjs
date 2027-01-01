@@ -6,7 +6,7 @@ import { stagePackagePayload } from "./package-preflight.mjs";
 
 const repository = fileURLToPath(new URL("../", import.meta.url));
 const pluginName = "bbgu-register-offline";
-const fixtureFiles = ["register-mcp.mjs", "register-cli-preload.mjs", "register-page.mjs"];
+const fixtureFiles = ["register-mcp.mjs", "register-cli-preload.mjs", "register-page.mjs", "shared-register-page.mjs"];
 
 async function writeJson(file, value) {
   await writeFile(file, JSON.stringify(value, null, 2) + "\n");

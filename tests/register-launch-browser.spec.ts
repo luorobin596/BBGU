@@ -28,7 +28,7 @@ for (const queryResult of ["empty", "external"]) {
     }));
     try {
       const receipt = await client.callTool({ name: "bbgu_register_launch", arguments: { groups: [[{
-        name: "甲機構", code: "A",
+        name: "甲機構", code: "A", city: "臺北市", district: "中正區", kind: "medical",
         times: [{ startDate: "2027-12-05", startTime: "1730", endDate: "2027-12-05", endTime: "2130" }],
       }]] } });
       expect(receipt.structuredContent).toMatchObject({ status: "accepted" });

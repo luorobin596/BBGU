@@ -12,9 +12,13 @@ const cities: Record<string, string> = {
 export interface Visit {
   name: string;
   code?: string;
+  locationId?: string;
   city?: string;
   district?: string;
   kind?: "medical" | "other";
+  address?: string;
+  optionKey?: string;
+  distinctLocation?: boolean;
   times: { startDate: string; startTime: string; endDate: string; endTime: string }[];
 }
 
@@ -43,23 +47,52 @@ function escapePattern(value: string) {
 
 type Clinic = Omit<Visit, "times">;
 
+export function clinicOption(label: string) {
+  const match = /^(.+?)\s*[（(]([A-Za-z0-9-]{1,32})[)）](?:\s*(.*))?$/.exec(label.trim());
+  return match && { name: match[1].trim(), code: match[2], detail: (match[3] ?? "").trim() };
+}
+
+export function matchesClinicOption(label: string, visit: Clinic, optionKey?: string | null) {
+  const option = clinicOption(label);
+  return !!option && option.name === visit.name && (!visit.code || visit.code === option.code) &&
+    (!visit.address || option.detail.includes(visit.address)) && (!visit.optionKey || visit.optionKey === optionKey);
+}
+
+export function matchesClinicRow(cells: string[], visit: Clinic, code: string, optionKey?: string | null) {
+  const values = cells.map(value => value.trim());
+  const combined = values.some(value => {
+    const option = clinicOption(value);
+    return option?.name === visit.name && option.code === code;
+  });
+  const named = values.includes(visit.name) && values.includes(code);
+  return (combined || named) && (!visit.address || values.some(value => value.includes(visit.address!))) &&
+    (!visit.optionKey || visit.optionKey === optionKey);
+}
+
 async function filterClinic(page: Page, visit: Clinic) {
   const city = cities[visit.city?.replace("台", "臺") ?? ""];
-  try {
-    if (city) {
-      await page.locator("#srv_city").selectOption(city);
-      if (visit.district) {
-        const district = page.locator("#srv_city_zip3code option").filter({
-          hasText: new RegExp("^\\s*(?:\\d{3}\\s*)?" + escapePattern(visit.district) + "\\s*$"),
-        });
-        const zip = await district.getAttribute("value");
-        if (!zip || !/^\d{3}$/.test(zip)) return;
-        await page.locator("#srv_city_zip3code").selectOption(zip);
-      }
+  if (visit.city && !city) throw Error("unknown_location_region");
+  if (city) {
+    const select = page.locator("#srv_city");
+    await select.selectOption(city);
+    if (await select.inputValue() !== city) throw Error("location_filter_mismatch");
+    if (visit.district) {
+      const district = page.locator("#srv_city_zip3code option").filter({
+        hasText: new RegExp("^\\s*(?:\\d{3}\\s*)?" + escapePattern(visit.district) + "\\s*$"),
+      });
+      if (await district.count() !== 1) throw Error("unknown_location_region");
+      const zip = await district.getAttribute("value");
+      if (!zip || !/^\d{3}$/.test(zip)) throw Error("unknown_location_region");
+      const selectDistrict = page.locator("#srv_city_zip3code");
+      await selectDistrict.selectOption(zip);
+      if (await selectDistrict.inputValue() !== zip) throw Error("location_filter_mismatch");
     }
-    if (visit.kind) await page.locator("#filter").selectOption(visit.kind === "medical" ? "1" : "2");
-  } catch (error) {
-    if (!(error instanceof Error && error.name === "TimeoutError")) throw error;
+  }
+  if (visit.kind) {
+    const select = page.locator("#filter");
+    const value = visit.kind === "medical" ? "1" : "2";
+    await select.selectOption(value);
+    if (await select.inputValue() !== value) throw Error("location_filter_mismatch");
   }
 }
 
@@ -133,17 +166,16 @@ async function findClinic(page: Page, visit: Clinic, report: (step: string) => v
 
   report("核對並選取唯一機構候選" + location);
   const options = scoped ? openPanel : page;
-  const name = visit.code ? visit.name + "(" + visit.code + ")" :
-    new RegExp("^" + escapePattern(visit.name) + "\\([^()]+\\)$");
-  const clinic = options.getByRole("treeitem", { name, exact: true });
-  if (!visit.code) {
-    await clinic.first().waitFor();
-    const labels = new Set((await clinic.allInnerTexts()).map(text => text.trim()));
-    if (labels.size > 1) throw Error("ambiguous_clinic_codes");
+  const items = options.getByRole("treeitem");
+  await items.first().waitFor();
+  const matches = [];
+  for (const item of await items.all()) {
+    const label = (await item.innerText()).trim();
+    if (matchesClinicOption(label, visit, await item.getAttribute("data-location-key"))) matches.push({ item, label });
   }
-  const selected = (await clinic.innerText()).trim();
-  const code = selected.match(/\(([^()]+)\)$/)?.[1];
-  if (!code) throw Error("missing_clinic_code");
+  if (matches.length !== 1) throw Error(matches.length > 1 ? "ambiguous_clinic_codes" : "clinic_not_verified");
+  const [{ item: clinic, label: selected }] = matches;
+  const code = clinicOption(selected)!.code;
   return { clinic, selected, code };
 }
 
@@ -153,19 +185,42 @@ export async function lookupRegisterCode(page: Page, visit: Clinic, report: (ste
   return (await findClinic(page, visit, report, "", keyword)).code;
 }
 
+async function clinicRows(page: Page) {
+  const rows = page.getByRole("row").filter({ has: page.getByRole("link", { name: "時間輸入", exact: true }) });
+  const result = [];
+  for (const row of await rows.all()) {
+    const cells = (await row.getByRole("cell").allTextContents()).map(s => s.trim());
+    const optionKey = await row.getAttribute("data-location-key");
+    result.push({ row, cells, optionKey, signature: JSON.stringify([cells, optionKey]) });
+  }
+  return result;
+}
+
+function retainsRows(previous: string[], current: string[]) {
+  const remaining = [...current];
+  return previous.every(signature => {
+    const index = remaining.indexOf(signature);
+    if (index < 0) return false;
+    remaining.splice(index, 1);
+    return true;
+  });
+}
+
 // Call after opening the register section and reconciling the requested shifts.
 export async function prepareRegister(page: Page, visits: Visit[], report: (step: string) => void = () => {}) {
   validateVisits(visits);
   checkPortal(page);
   report("開啟單筆申請");
   await page.getByRole("button", { name: "單筆申請" }).click();
+  let previous: string[] = [];
   for (const [index, visit] of visits.entries()) {
     report(`篩選被支援機構（${index + 1}/${visits.length}）`);
     const location = `（機構 ${index + 1}/${visits.length}）`;
-    const { clinic, selected, code } = await findClinic(page, visit, report, location);
+    const before = await clinicRows(page);
+    if (before.length !== previous.length || !retainsRows(previous, before.map(r => r.signature)))
+      throw Error("location_rows_changed");
+    const { clinic, code } = await findClinic(page, visit, report, location);
     await clinic.click();
-    const timeLinks = page.getByRole("link", { name: "時間輸入" });
-    const existingLinks = await timeLinks.count();
     report("新增被支援機構");
     checkPortal(page);
     await page.getByRole("button", { name: "新增", exact: true }).click();
@@ -173,20 +228,15 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     checkPortal(page);
     await page.getByRole("button", { name: "確定", exact: true }).click();
     report("等待新增機構的「時間輸入」連結");
-    await timeLinks.nth(existingLinks).waitFor();
-
-    const namedRows = page.getByRole("row").filter({ has: timeLinks })
-      .filter({ has: page.getByRole("cell", { name: visit.name, exact: true })
-        .or(page.getByRole("cell", { name: selected, exact: true })) });
-    const codedRows = page.getByRole("row").filter({ has: timeLinks })
-      .filter({ hasText: visit.name }).filter({ hasText: code });
-    const row = await namedRows.count() === 1 ? namedRows : codedRows;
+    await page.getByRole("link", { name: "時間輸入", exact: true }).nth(previous.length).waitFor();
+    const addedRows = await clinicRows(page);
+    if (addedRows.length !== previous.length + 1 || !retainsRows(previous, addedRows.map(r => r.signature)))
+      throw Error("location_rows_changed");
+    const matches = addedRows.filter(r => matchesClinicRow(r.cells, visit, code, r.optionKey));
+    if (matches.length !== 1 || previous.includes(matches[0].signature)) throw Error("ambiguous_location_row");
+    const row = matches[0].row;
     report("開啟被支援機構的「時間輸入」");
-    if (existingLinks === 0 && await timeLinks.count() === 1) {
-      await page.getByRole("link", { name: "時間輸入" }).click();
-    } else {
-      await row.getByRole("link", { name: "時間輸入" }).click();
-    }
+    await row.getByRole("link", { name: "時間輸入", exact: true }).click();
     report("選擇「持續」時段");
     await page.getByRole("radio", { name: "持續" }).check();
     for (const [i, t] of visit.times.entries()) {
@@ -216,6 +266,7 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
       }
       report("核對新增時段列表");
       await added.waitFor();
+      if (await added.count() !== 1) throw Error("ambiguous_time_row");
     }
     report("儲存機構時段");
     checkPortal(page);
@@ -223,6 +274,10 @@ export async function prepareRegister(page: Page, visits: Visit[], report: (step
     report("確認儲存機構時段");
     checkPortal(page);
     await page.getByRole("button", { name: "確定", exact: true }).click();
+    const saved = await clinicRows(page);
+    if (saved.length !== previous.length + 1 || !retainsRows(previous, saved.map(r => r.signature)) ||
+        saved.filter(r => matchesClinicRow(r.cells, visit, code, r.optionKey)).length !== 1) throw Error("location_rows_changed");
+    previous = saved.map(r => r.signature);
   }
   report("讀取登錄案件編號");
   checkPortal(page);

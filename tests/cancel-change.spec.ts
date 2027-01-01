@@ -198,7 +198,11 @@ test("CLI change keeps one context and re-registers only after verified removal:
   const target = source === "user"
     ? { code: "NEW", name: "乙診所", city: "臺中市", district: "西區", kind: "medical" }
     : { code: "DEMO", name: "測試機構" };
-  await runRemoval("change", { localId, changes: [{ original: intervals[0],
+  await runRemoval("change", { localId,
+    originalLocations: intervals.map(interval => ({ interval, location: {
+      code: "DEMO", name: "測試機構", city: "臺北市", district: "中正區", kind: "medical",
+    } })),
+    changes: [{ original: intervals[0],
     replacement: { ...target, times: [
       { startDate: "2027-01-01", endDate: "2027-01-01", startTime: "1000", endTime: "1300" }] } }] },
     reply => results.push(reply), "change-request", {
@@ -258,7 +262,10 @@ for (const source of ["local", "user"] as const) {
     const file = info.outputPath("cases.sqlite");
     const open = () => new CaseStore(file);
     const store = open();
-    const localId = source === "local" ? store.prepare("register", intervals) :
+    const location = { locationId: crypto.randomUUID(), code: "DEMO", name: "測試機構",
+      city: "臺北市", district: "中正區", kind: "medical" as const, source: "user" as const };
+    const located = intervals.map(interval => ({ ...interval, location }));
+    const localId = source === "local" ? store.prepare("register", located) :
       store.adoptCase({ ...selection, progress: "未送審", submittedDate: null }, intervals, intervals.map(() => "測試機構"), source === "stopped" ? "user" : source);
     const search = async () => ({ total: 1, cases: [{ ...selection, progress: "未送審", rocSubmittedDate: null }] });
     try {
@@ -278,7 +285,8 @@ for (const source of ["local", "user"] as const) {
     expect(lookup.structuredContent).toMatchObject({ status: "located", localId, progress: "未送審" });
     const reopened = open();
     try {
-      expect(reopened.read(localId)).toMatchObject({ progress: "未送審", lastCheckedAt: expect.any(String), prefill: intervals, actual: [] });
+      expect(reopened.read(localId)).toMatchObject({ progress: "未送審", lastCheckedAt: expect.any(String),
+        prefill: source === "local" ? located : intervals, actual: [] });
       expect(reopened.findOpenRegistrations(intervals)).toContain(localId);
       expect((await locateCancellationTarget(reopened, { ...selection, localId }, search)).status).toBe("located");
     } finally { reopened.close(); }
@@ -292,7 +300,7 @@ for (const source of ["local", "user"] as const) {
         createPortalNavigator: () => async () => {},
         inspectQueryPage: search,
         readSupportIntervals: async () => [],
-        handoffRemoval: async (_, plan) => { expect(plan.affected).toEqual(intervals); },
+        handoffRemoval: async (_, plan) => { expect(plan.affected).toEqual(source === "local" ? located : intervals); },
         waitForRemoval: async () => false,
         runRegisterCommand: async () => { throw Error("unexpected registration"); },
       });

@@ -30,13 +30,15 @@ export async function handoffRemoval(page: Page, plan: CancellationPlan, names: 
     const detail = document.createElement("p");
     detail.textContent = "案件編號：" + number + "（共 " + intervals.length + " 個時段）";
     const list = document.createElement("ol");
-    intervals.forEach(({ institutionCode, startAt, endAt }, index) => {
+    intervals.forEach(({ institutionCode, startAt, endAt, location }, index) => {
       const item = document.createElement("li");
       item.style.marginBottom = "1rem";
       const institution = document.createElement("strong");
       institution.textContent = (names[index]?.trim() || "機構名稱待核對") + "（" + institutionCode + "）";
       const end = startAt.slice(0, 10) === endAt.slice(0, 10) ? endAt.slice(11) : endAt.replace("T", " ");
       item.append(institution, document.createElement("br"), "支援時間：" + startAt.replace("T", " ") + " 至 " + end);
+      if (location) item.append(document.createElement("br"), [location.city, location.district, location.address]
+        .filter(Boolean).join(" / "));
       list.append(item);
     });
     document.body.append(heading, detail);

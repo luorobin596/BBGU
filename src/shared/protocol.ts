@@ -12,7 +12,7 @@ const query = z.strictObject({
   startTime: field.optional(), endTime: field.optional(), forCancellation: z.boolean().optional(),
   localId: z.uuid().optional(), caseNumber: field.optional(), forceRefresh: z.boolean().optional(), localOnly: z.boolean().optional(),
   dates: z.strictObject({ from: z.iso.date(), to: z.iso.date() }).optional(),
-  institutionCode: field.optional(), institutionName: field.optional(),
+  institutionCode: field.optional(), institutionName: field.optional(), locationId: z.uuid().optional(),
   practitionerId: field.optional(), practitionerName: field.optional(),
   intent: z.enum(["status", "discover", "adopt"]).optional(),
   adoptIntervals: z.array(z.strictObject({ institutionCode: field, startAt: field, endAt: field })).min(1).max(100).optional(),

@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { InstitutionRecords, type Institution, type InstitutionShift } from "./institutions.js";
-import { schema } from "./schema.js";
+import { initializeRecords } from "./migrations.js";
+import { type LocationSnapshot } from "./locations.js";
 import { SettingsRecords } from "./settings.js";
 import { RegisterLaunchRecords } from "./register-launches.js";
 
@@ -18,6 +19,7 @@ export interface Interval {
   institutionCode: string;
   startAt: string;
   endAt: string;
+  location?: LocationSnapshot;
 }
 
 export type MissingDraft = {
@@ -68,7 +70,7 @@ export class CaseStore {
     this.registerLaunches = new RegisterLaunchRecords(this.#db);
     try {
       this.#db.exec("PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;");
-      this.transaction(() => this.#db.exec(schema));
+      initializeRecords(this.#db);
     } catch (error) {
       this.close();
       throw error;
@@ -83,6 +85,15 @@ export class CaseStore {
 
   saveInstitutionShift(code: string, shift: InstitutionShift) { this.#institutions.saveShift(code, shift); }
   findInstitutionShifts(code: string, name?: string) { return this.#institutions.findShifts(code, name); }
+  findSavedLocations(query?: { name?: string; code?: string; locationId?: string }) {
+    return this.#institutions.findLocations(query);
+  }
+  findLocations(code?: string) { return this.#institutions.locations.find(code); }
+  findLocationShifts(locationId: string, name?: string) { return this.#institutions.findLocationShifts(locationId, name); }
+  findLocationSnapshots(locationId: string): LocationSnapshot[] {
+    return this.#db.prepare("SELECT DISTINCT snapshot FROM case_locations WHERE locationId=?").all(locationId)
+      .map(row => JSON.parse(String(row.snapshot)) as LocationSnapshot);
+  }
 
   // Only call with the two platform-verified latest successful Register submissions.
   private transaction<T>(operation: () => T, begin = "BEGIN IMMEDIATE"): T {
@@ -102,15 +113,29 @@ export class CaseStore {
   }
 
   private replaceIntervals(localId: string, source: "prefill" | "actual", intervals: Interval[]) {
+    const previous = this.#db.prepare(`SELECT institutionCode,startAt,endAt,snapshot FROM case_locations
+      WHERE localId=? ORDER BY CASE source WHEN 'prefill' THEN 1 ELSE 0 END`).all(localId);
+    const key = (i: { institutionCode: string; startAt: string; endAt: string }) =>
+      JSON.stringify([i.institutionCode, i.startAt, i.endAt]);
+    const snapshots = new Map(previous.map(row => [key(row as unknown as Interval), String(row.snapshot)]));
     this.#db.prepare("DELETE FROM intervals WHERE localId=? AND source=?").run(localId, source);
     const insert = this.#db.prepare(`INSERT INTO intervals VALUES(?, ?, ?, ?, ?)
       ON CONFLICT(localId, source, institutionCode, startAt, endAt) DO NOTHING`);
+    const insertLocation = this.#db.prepare("INSERT INTO case_locations VALUES(?,?,?,?,?,?,?)");
     for (const interval of intervals) {
       for (const value of [interval.startAt, interval.endAt]) {
         if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(value) ||
             new Date(value + ":00Z").toISOString().slice(0, 16) !== value) throw Error("invalid_interval");
       }
-      insert.run(localId, source, interval.institutionCode, interval.startAt, interval.endAt);
+      const added = insert.run(localId, source, interval.institutionCode, interval.startAt, interval.endAt);
+      const prior = snapshots.get(key(interval));
+      const location = interval.location ?? (prior ? JSON.parse(prior) as LocationSnapshot : undefined);
+      if (added.changes && location) {
+        if (location.code !== interval.institutionCode) throw Error("location_identity_conflict");
+        this.#institutions.locations.put(location);
+        insertLocation.run(localId, source, interval.institutionCode, interval.startAt, interval.endAt,
+          location.locationId, JSON.stringify(location));
+      }
     }
   }
 
@@ -189,6 +214,10 @@ export class CaseStore {
   }
 
   previewNames(localId: string, shift: Interval): string[] {
+    const snapshot = this.#db.prepare(`SELECT snapshot FROM case_locations WHERE localId=? AND institutionCode=?
+      AND startAt=? AND endAt=? ORDER BY CASE source WHEN 'actual' THEN 0 ELSE 1 END LIMIT 1`)
+      .get(localId, shift.institutionCode, shift.startAt, shift.endAt);
+    if (snapshot) return [(JSON.parse(String(snapshot.snapshot)) as LocationSnapshot).name];
     const row = this.#db.prepare(`SELECT r.input,l.groupIndex FROM register_launch_cases l
       JOIN register_launches r ON l.launchId=r.localId WHERE l.caseId=?`).get(localId);
     if (!row || typeof row.input !== "string") return [];
@@ -300,6 +329,9 @@ export class CaseStore {
         this.#db.prepare("UPDATE case_adoptions SET source='platform' WHERE localId=?").run(id);
       }
       this.replaceIntervals(id, state === "submitted" ? "actual" : "prefill", intervals);
+      if (confirmation === "user" && intervals.every(i => i.location))
+        this.#db.prepare("INSERT INTO case_adoptions VALUES(?,?,?)").run(id, "user",
+          JSON.stringify(intervals.map(i => ({ ...i, name: i.location!.name }))));
       this.recordEvent(id, state, at);
       return id;
     });
@@ -443,20 +475,23 @@ export class CaseStore {
     });
   }
 
-  matchingRegistrations(filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string }) {
+  matchingRegistrations(filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string; locationId?: string }) {
     return this.matchingCases("register", filter);
   }
 
-  matchingCases(category: Category, filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string }, history = false) {
-    const { localId, caseNumber, dates, institutionCode } = filter;
+  matchingCases(category: Category, filter: { localId?: string; caseNumber?: string; dates?: { from: string; to: string }; institutionCode?: string; locationId?: string }, history = false) {
+    const { localId, caseNumber, dates, institutionCode, locationId } = filter;
     if (!localId && !caseNumber && !dates) return [];
     const rows = this.#db.prepare(`SELECT DISTINCT c.localId FROM cases c JOIN intervals i USING(localId)
       WHERE c.category=? AND (? OR coalesce(c.progress,'') NOT IN ('已刪除','申請撤案')) AND i.source=CASE WHEN c.state='submitted' THEN 'actual' ELSE 'prefill' END
       AND (? IS NULL OR c.localId=? OR c.localId=(SELECT canonicalId FROM registration_links WHERE localId=?))
       AND (? IS NULL OR c.caseNumber=?) AND (? IS NULL OR i.institutionCode=?)
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM case_locations l WHERE l.localId=i.localId AND l.source=i.source
+        AND l.institutionCode=i.institutionCode AND l.startAt=i.startAt AND l.endAt=i.endAt AND l.locationId=?))
       AND (? IS NULL OR (substr(i.startAt,1,10)<=? AND substr(i.endAt,1,10)>=?))`)
       .all(category,Number(history && !!(localId || caseNumber)),localId ?? null,localId ?? null,localId ?? null,caseNumber ?? null,caseNumber ?? null,
-        institutionCode ?? null,institutionCode ?? null,dates?.from ?? null,dates?.to ?? null,dates?.from ?? null);
+        institutionCode ?? null,institutionCode ?? null,locationId ?? null,locationId ?? null,
+        dates?.from ?? null,dates?.to ?? null,dates?.from ?? null);
     return rows.map(row => this.read(String(row.localId))!);
   }
 
@@ -520,14 +555,19 @@ export class CaseStore {
       const actualId = link ? String(link.canonicalId) : localId;
       const canonical = link ? this.#db.prepare("SELECT caseNumber, progress, submittedDate, lastCheckedAt FROM cases WHERE localId=?")
         .get(actualId) as Partial<CaseRow> : undefined;
-      const intervals = this.#db.prepare(`SELECT institutionCode,startAt,endAt FROM intervals
-        WHERE localId=? AND source=? ORDER BY startAt,endAt,institutionCode`);
+      const intervals = this.#db.prepare(`SELECT i.institutionCode,i.startAt,i.endAt,l.snapshot FROM intervals i
+        LEFT JOIN case_locations l USING(localId,source,institutionCode,startAt,endAt)
+        WHERE i.localId=? AND i.source=? ORDER BY i.startAt,i.endAt,i.institutionCode`);
       const events = this.#db.prepare("SELECT occurredAt,result FROM events WHERE localId=? ORDER BY id").all(localId);
       const adoption = this.#db.prepare("SELECT source,names FROM case_adoptions WHERE localId=?").get(actualId);
       const detailSource = adoption?.source as "user" | "platform" | undefined;
       const identities = adoption ? JSON.parse(String(adoption.names)) as (Interval & {name: string})[] : undefined;
-      const prefill = intervals.all(localId, "prefill") as unknown as Interval[];
-      const actual = intervals.all(actualId, "actual") as unknown as Interval[];
+      const readIntervals = (id: string, source: string): Interval[] => intervals.all(id, source).map(row => ({
+        institutionCode: String(row.institutionCode), startAt: String(row.startAt), endAt: String(row.endAt),
+        ...(row.snapshot ? { location: JSON.parse(String(row.snapshot)) as LocationSnapshot } : {}),
+      }));
+      const prefill = readIntervals(localId, "prefill");
+      const actual = readIntervals(actualId, "actual");
       const institutionNames = identities && (actual.length ? actual : prefill).map(i =>
         identities.find(a => a.institutionCode === i.institutionCode && a.startAt === i.startAt && a.endAt === i.endAt)!.name);
       return { ...row, ...canonical, detailSource, institutionNames, prefill, actual, events };
@@ -538,7 +578,10 @@ export class CaseStore {
 
 export function sameIntervals(a: Interval[], b: Interval[]) {
   const key = (i: Interval) => JSON.stringify([i.institutionCode,i.startAt,i.endAt]);
-  const keys = new Set(a.map(key));
-  return a.length > 0 && a.length === b.length && keys.size === a.length &&
-    new Set(b.map(key)).size === b.length && b.every(i => keys.has(key(i)));
+  const entries = new Map(a.map(i => [key(i), i]));
+  return a.length > 0 && a.length === b.length && entries.size === a.length &&
+    new Set(b.map(key)).size === b.length && b.every(i => {
+      const prior = entries.get(key(i));
+      return !!prior && (!prior.location || !i.location || prior.location.locationId === i.location.locationId);
+    });
 }

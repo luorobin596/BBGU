@@ -10,7 +10,7 @@ import { prepareChange } from "../workflows/change.js";
 import { uniqueShifts, validInterval } from "../workflows/original-registration.js";
 import { sameShift } from "../workflows/check-shifts.js";
 import { parseRemoval } from "../workflows/removal-input.js";
-import { parseRegistration, parseSubmittedIntervals, resolveRegistration } from "../workflows/register.js";
+import { parseRegistration, parseSubmittedIntervals, registrationDetails, resolveRegistration } from "../workflows/register.js";
 import { runRegisterCommand } from "../workflows/register-command.js";
 import { parseLaunchInput } from "../workflows/register-launch-input.js";
 import { checkKnownInstitutions } from "../workflows/institution-resolution.js";
@@ -118,10 +118,29 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
         return stop("portal_details_mismatch");
     }
     const intervals = details.length ? details : saved;
+    if (input.originalLocations?.some(mapping => {
+      const original = intervals.find(shift => sameShift(shift, mapping.interval));
+      if (!original) return true;
+      const location = original.location;
+      return location && (["name", "code", "city", "district", "kind", "locationId", "address", "optionKey"] as const)
+        .some(key => mapping.location[key] !== undefined && mapping.location[key] !== location[key]);
+    })) return stop("missing_confirmed_intervals");
+    const names = intervals.map(shift => {
+      if (shift.location) return shift.location.name;
+      const matches = new Set(store.previewNames(originalId(), shift));
+      const index = (known?.actual.length ? known.actual : known?.prefill ?? []).findIndex(item => sameShift(item, shift));
+      if (index >= 0 && known?.institutionNames?.[index]) matches.add(known.institutionNames[index]!);
+      const supplied = input.originalLocations?.filter(m => sameShift(m.interval, shift)) ?? [];
+      if (supplied.length === 1) matches.add(supplied[0].location.name);
+      return matches.size === 1 ? [...matches][0] : null;
+    });
+    function originalId() { return known?.localId ?? local?.localId ?? ""; }
+    if (names.some(name => !name)) return stop("missing_confirmed_intervals");
     const source = details.length ? "平台核實" : record?.detailSource === "user" ? "本人核實"
       : record?.detailSource === "platform" ? "平台核實" : "本機登錄紀錄";
-    if ((input.dates || input.institutionCode) && !intervals.some(shift =>
+    if ((input.dates || input.institutionCode || input.locationId) && !intervals.some(shift =>
       (!input.institutionCode || input.institutionCode === shift.institutionCode) &&
+      (!input.locationId || input.locationId === shift.location?.locationId) &&
       (!input.dates || (shift.startAt.slice(0, 10) <= input.dates.to && shift.endAt.slice(0, 10) >= input.dates.from))))
       return report("needs_confirmation");
     const original = { localId: known?.localId ?? local?.localId ?? randomUUID(), caseNumber, progress, intervals };
@@ -132,15 +151,6 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
       const holdPopup = (popup: import("playwright").Page) => managed?.confirm(popup);
       if (managed) page.on("popup", holdPopup);
       try {
-        const names = plan.affected.map(shift => {
-          const matches = new Set(store.previewNames(original.localId, shift));
-          const index = known?.actual.length ? known.actual.findIndex(item => sameShift(item, shift))
-            : known?.prefill.findIndex(item => sameShift(item, shift));
-          const saved = index !== undefined && known?.institutionNames?.[index];
-          if (saved) matches.add(saved);
-          if (matches.size > 1) return null;
-          return [...matches][0] ?? store.findInstitutionByCode(shift.institutionCode)?.name ?? null;
-        });
         await services.handoffRemoval(page, plan, names, source);
         if (requestId && progress === "未送審" && known)
           store.bindDraftHandoff(requestId, command, known.localId, caseNumber);
@@ -171,27 +181,28 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
     const visits = (shifts: readonly Interval[]) => shifts.map(shift => {
       const replacement = input.changes.find(item => sameShift(item.original, shift))?.replacement;
       if (replacement) return replacement;
-      const code = shift.institutionCode;
-      const supplied = input.institutions?.find(item => item.code === code) ??
-        input.changes.find(item => item.replacement.code === code)?.replacement;
-      const name = supplied?.name ?? store.findInstitutionByCode(code)?.name;
-      if (!name) throw Error("missing_institution");
-      return { ...supplied, name, code, times: [{ startDate: shift.startAt.slice(0,10), startTime: shift.startAt.slice(11).replace(":", ""),
+      const mapped = input.originalLocations?.filter(item => sameShift(item.interval, shift)) ?? [];
+      const legacy = input.institutions?.filter(item => item.code === shift.institutionCode) ?? [];
+      const sameCode = shifts.filter(item => item.institutionCode === shift.institutionCode);
+      const location = shift.location ?? mapped[0]?.location ?? (sameCode.length === 1 && legacy.length === 1 ? legacy[0] : undefined);
+      if (!location) throw Error("missing_institution");
+      return { name: location.name, code: shift.institutionCode, city: location.city, district: location.district,
+        kind: location.kind, locationId: location.locationId, address: location.address, optionKey: location.optionKey,
+        ...("distinctLocation" in location ? { distinctLocation: location.distinctLocation } : {}),
+        times: [{ startDate: shift.startAt.slice(0,10), startTime: shift.startAt.slice(11).replace(":", ""),
         endDate: shift.endAt.slice(0,10), endTime: shift.endAt.slice(11).replace(":", "") }] };
     });
     // Freeze the complete target, including unchanged shifts, before any removal.
     const targets = visits(intervals);
-    const groups = await resolveRegistration(parseRegistration(targets), store,
-      async () => { throw Error("missing_institution"); }, false);
-    if (groups.flat().some(v => !v.city || !v.district || !v.kind)) return report("needs_input");
-    const registration = parseLaunchInput({ groups: [targets.map(visit => {
-      const target = groups[0].find(item => item.code === visit.code)!;
-      return { ...target, times: visit.times };
-    })] });
+    const parsed = parseRegistration(targets);
+    const groups = await resolveRegistration(parsed, store,
+      async () => { throw Error("missing_institution"); }, false, true);
+    const registration = parseLaunchInput({ groups: registrationDetails(parsed, store) });
     const next = parseRegistration(registration.groups[0]);
     const changed = await prepareChange({ caseNumber }, changes, { find, cancellation: remove,
       prepareRegistration: async shifts => {
-        if (!shifts.every(shift => parseSubmittedIntervals(registration.groups[0]).some(item => sameShift(shift,item)))) return false;
+        const frozen = parseSubmittedIntervals(registration.groups[0]);
+        if (shifts.length !== frozen.length || !shifts.every(shift => frozen.some(item => sameShift(shift,item)))) return false;
         const launchId = randomUUID();
         const grant = store.registerLaunches.begin(launchId, registration.snapshot, Date.now() + 60000);
         if (!grant || !store.registerLaunches.accept(grant)) return false;
@@ -208,12 +219,15 @@ export async function runRemoval(command: "cancel" | "change", value: unknown,
               if (!requestId) console.log("重新登錄本機識別碼 " + result.localId);
               publish({ status: "registration_preview", launchId });
             }
-          }, { localId: launchId, requireAll: true }, open, managed && { control: page, onPreview: managed.preview });
+          }, { localId: launchId, requireAll: true,
+            preserved: intervals.filter(i => !input.changes.some(change => sameShift(change.original, i))) },
+          open, managed && { control: page, onPreview: managed.preview });
         return ready;
       } });
     if (changed.status !== "ready_for_review") report(changed.status);
   } catch (error) {
-    if (!removed && error instanceof Error && error.message === "missing_institution") return report("needs_input");
+    if (!removed && error instanceof Error && ["missing_institution", "incomplete_institution", "ambiguous_location"].includes(error.message))
+      return report("needs_input");
     if (error instanceof Error && error.message === "institution_conflict") {
       output({ status: "institution_conflict" });
       return;

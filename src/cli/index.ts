@@ -16,10 +16,12 @@ import { registrationReporter } from "./register.js";
 import { checkRegistrationWithSessionInUse, runRegisterCommand } from "../workflows/register-command.js";
 import { CaseStore } from "../records/store.js";
 import { recordLocalRegistration } from "../workflows/reconcile.js";
-import { parseRegistration, parseSubmittedIntervals } from "../workflows/register.js";
+import { parseRegistration, resolveSubmittedIntervals, registrationDetails } from "../workflows/register.js";
+import { LocationResolutionError } from "../workflows/institution-resolution.js";
+import { confirmSettings, runSettingsCommand } from "./settings.js";
 
 
-const usage = "BBGU\nUsage: bbgu acceptance <start|status|query|check|recover|stop>\n       bbgu session\n       bbgu session-status\n       bbgu session-access-check\n       bbgu session-recover --confirmed-closed (close verified leftover BBGU Chrome)\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu removal-result --id <request-id>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>";
+const usage = "BBGU\nUsage: bbgu acceptance <start|status|query|check|recover|stop>\n       bbgu session\n       bbgu session-status\n       bbgu session-access-check\n       bbgu session-recover --confirmed-closed (close verified leftover BBGU Chrome)\n       bbgu portal <register|change|cancel|case-query>\n       bbgu register --input <confirmed-visits.json>\n       bbgu removal-result --id <request-id>\n       bbgu register-report --id <local-id> --progress <未送審|審核中>\n       bbgu register-reconcile --id <local-id> [--case-number <portal-case-number>]\n       bbgu register-reconcile --id <local-id> --case-number <portal-case-number> --progress <status> --submitted-date <YYYY-MM-DD> --input <submitted-visits.json>\n       bbgu case-query --input <query.json> [--force-refresh] [--continue]\n       bbgu cancel --input <cancel.json>\n       bbgu change --input <change.json>\n       bbgu settings <find-institution|find-shift|propose-institution|propose-shift> --input <settings.json>\n       bbgu settings <apply|result> --id <request-id>";
 async function readInput(path: string) {
   if (path === "-" && process.send) {
     let input = "";
@@ -51,6 +53,9 @@ const diagnostics = new Map(Object.entries({
   portal_date_limit: "支援日期須自 2023-08-02 起，起日須早於或等於迄日，區間最多兩年。",
   debug_enabled: "已啟用 DEBUG 或 PWDEBUG，請關閉這些除錯設定後再執行。",
   invalid_visits: "登錄檔內的機構或支援時段格式錯誤。",
+  incomplete_institution: "請先確認每個地點的全名、縣市、行政區及類別，並核對分組與完整起訖。",
+  settings_terminal_required: "設定異動須在本人可操作的終端逐筆核准。",
+  ambiguous_location: "有多個地點符合，請選定地點後再執行。",
   institution_conflict: "機構名稱、地區或類別與本機已確認的代碼資料不符。請核對機構後再執行。",
   invalid_interval: "請提供有效且結束晚於開始的完整起訖。",
   unsupported_register_mode: "本版只支援「持續」。請提供已確認的逐筆連續起訖。",
@@ -147,6 +152,19 @@ async function main() {
     return;
   }
   if ((values["force-refresh"] || values.continue) && positionals[0] !== "case-query") throw Error("usage");
+  if (positionals[0] === "settings") {
+    const command = positionals[1];
+    const byId = command === "apply" || command === "result";
+    if (positionals.length !== 2 || (byId ? (!values.id || !!values.input) : (!values.input || !!values.id)) ||
+        !["find-institution", "find-shift", "propose-institution", "propose-shift", "apply", "result"].includes(command))
+      throw Error("usage");
+    if (command === "apply" && (!process.stdin.isTTY || !process.stderr.isTTY)) throw Error("settings_terminal_required");
+    const input = byId ? { requestId: values.id } : await readInput(values.input!);
+    const store = new CaseStore();
+    try { console.log(JSON.stringify(await runSettingsCommand(store, command, input, confirmSettings))); }
+    finally { store.close(); }
+    return;
+  }
   if (positionals[0] === "session-access-check") {
     if (process.argv.length !== 3) throw Error("usage");
     try { console.log(JSON.stringify(sessionAccessCheck())); }
@@ -191,14 +209,15 @@ async function main() {
       const submittedDate = values["submitted-date"]?.trim();
       if (!caseNumber) throw Error("missing_submitted_case_number");
       if (!progress || !submittedDate) throw Error("missing_submitted_metadata");
-      const actual = parseSubmittedIntervals(await readInput(values.input));
+      const submitted = await readInput(values.input);
       let store: CaseStore | undefined;
       try {
         store = new CaseStore();
+        const actual = await resolveSubmittedIntervals(submitted, store, localId);
         recordLocalRegistration(store, localId, { caseNumber, progress, submittedDate, actual });
         console.log(`submitted｜${localId}`);
       } catch (error) {
-        if (error instanceof Error && diagnostics.has(error.message)) throw error;
+        if (error instanceof LocationResolutionError || (error instanceof Error && diagnostics.has(error.message))) throw error;
         throw Error("local_submission_write_failed");
       } finally {
         store?.close();
@@ -222,8 +241,12 @@ async function main() {
     return;
   } else if (positionals.length === 1 && positionals[0] === "register" && values.input) {
     const payload = await readInput(values.input);
+    const input = parseRegistration(payload);
+    if (process.env.DEBUG || process.env.PWDEBUG) throw Error("debug_enabled");
+    const store = new CaseStore();
+    try { registrationDetails(input, store); } finally { store.close(); }
     if (await runShared("cli-register", payload)) return;
-    registration = { input: parseRegistration(payload) };
+    registration = { input };
   } else if (positionals.length === 1 && positionals[0] === "case-query" && values.input) {
     const session = new QuerySession();
     const query = async (path: string, active?: Terminal) => {
@@ -243,7 +266,7 @@ async function main() {
             (row.detailSource === "local" ? (row.verification === "incomplete" ? "｜本機登錄預填，實際時段待核實" : "｜本機登錄紀錄") :
               row.detailSource === "user" ? "｜本人核實" : row.detailSource === "platform" ? "｜平台核實" : "") +
             (row.portalIntervals ? "｜平台明細不符 " + JSON.stringify(row.portalIntervals) : "") +
-            (row.intervals.length ? row.intervals.map((i, k) => `\n  被支援機構 ${row.institutionNames?.[k] ? row.institutionNames[k] + " " : ""}${i.institutionCode}｜${i.startAt} 至 ${i.endAt}`).join("") : "｜機構及支援起訖未核實"));
+            (row.intervals.length ? row.intervals.map((i, k) => `\n  被支援機構 ${row.institutionNames?.[k] ? row.institutionNames[k] + " " : ""}${i.institutionCode}｜${[i.location?.city, i.location?.district, i.location?.address].filter(Boolean).join(" ")}｜${i.startAt} 至 ${i.endAt}`).join("") : "｜機構及支援起訖未核實"));
         if ("choices" in result && result.choices) console.log("請選擇：查既有案件的平台狀態，或搜尋期間其他案件。");
         if ("evidence" in result && result.evidence) console.log("平台查詢證據｜" + JSON.stringify(result.evidence));
         if ("localHistory" in result && result.localHistory) console.log("本機歷史｜" + JSON.stringify(result.localHistory));
@@ -361,6 +384,7 @@ main().catch((error: unknown) => {
       process.exitCode = 2;
       return;
     }
+    if (error instanceof LocationResolutionError) console.error("待核對地點｜" + JSON.stringify(error.candidates));
     console.error(diagnostics.get(error instanceof Error ? error.message : "") ??
       "無法啟動專用 Chrome 工作階段，請確認已安裝 Google Chrome，且 BBGU 資料目錄可供寫入。");
     process.exitCode = 1;

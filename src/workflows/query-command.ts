@@ -9,7 +9,7 @@ import { reconcileRegistration } from "./reconcile.js";
 import { checkKnownInstitution } from "./institution-resolution.js";
 
 export type QueryRequest = Omit<ListQuery, "progress"> & {
-  progress?: string[]; localId?: string; forCancellation?: boolean; forceRefresh?: boolean; localOnly?: boolean;
+  progress?: string[]; localId?: string; locationId?: string; forCancellation?: boolean; forceRefresh?: boolean; localOnly?: boolean;
   startTime?: string; endTime?: string;
   intent?: "status" | "discover" | "adopt"; adoptIntervals?: Interval[];
 };
@@ -29,6 +29,7 @@ export function validateQueryRequest(q: QueryRequest) {
         !q.adoptIntervals.every(validInterval)) : q.adoptIntervals !== undefined) ||
       (q.forCancellation && q.intent !== undefined) ||
       (q.localId !== undefined && (typeof q.localId !== "string" || !q.localId.trim())) ||
+      (q.locationId !== undefined && (typeof q.locationId !== "string" || !q.locationId.trim())) ||
       (q.forCancellation && (q.category !== "register" || q.institutionName || q.practitionerId || q.practitionerName || q.startTime)) ||
       ((q.startTime !== undefined || q.endTime !== undefined) &&
         (q.category !== "register" || !q.dates || q.dates.from !== q.dates.to ||
@@ -39,25 +40,30 @@ export function validateQueryRequest(q: QueryRequest) {
 function validInterval(i: Interval) {
   const validTime = (s: string) => typeof s === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) &&
     Number.isFinite(+new Date(s + ":00Z")) && new Date(s + ":00Z").toISOString().slice(0, 16) === s;
-  return !!i && typeof i.institutionCode === "string" && /^[A-Za-z0-9]+$/.test(i.institutionCode) &&
+  return !!i && typeof i.institutionCode === "string" && /^[A-Za-z0-9-]{1,32}$/.test(i.institutionCode) &&
     validTime(i.startAt) && validTime(i.endAt) && i.startAt < i.endAt;
 }
 
 function matchesShift(q: QueryRequest, shift: Interval) {
   return (!q.institutionCode || shift.institutionCode === q.institutionCode) &&
+    (!q.locationId || shift.location?.locationId === q.locationId) &&
     (!q.dates || shift.startAt.slice(0, 10) <= q.dates.to && shift.endAt.slice(0, 10) >= q.dates.from) &&
     (!q.startTime || shift.startAt === q.dates!.from + "T" + q.startTime && shift.endAt.slice(11) === q.endTime);
 }
 
+function matchesLocation(store: CaseStore, q: QueryRequest, row: RegistrationRecord, shift: Interval) {
+  if (!matchesShift(q, shift)) return false;
+  if (!q.institutionName || shift.location?.name === q.institutionName) return true;
+  const ids = store.findSavedLocations({ name: q.institutionName }).map(i => i.locationId);
+  if (shift.location && ids.length === 1 && ids[0] === shift.location.locationId) return true;
+  const names = store.previewNames(row.localId, shift);
+  return !shift.location && names.length === 1 && names[0] === q.institutionName;
+}
+
 function localMatches(store: CaseStore, q: QueryRequest) {
   if (q.practitionerId || q.practitionerName) return [];
-  const codes = q.institutionName ? store.findInstitutions(q.institutionName).map(i => i.code) : [];
-  return store.matchingCases(q.category, q, true).filter(row => (row.actual.length ? row.actual : row.prefill).some(shift => {
-    if (!matchesShift(q, shift)) return false;
-    if (!q.institutionName || codes.includes(shift.institutionCode)) return true;
-    const names = store.previewNames(row.localId, shift);
-    return names.length === 1 && names[0] === q.institutionName;
-  }));
+  return store.matchingCases(q.category, q, true).filter(row =>
+    (row.actual.length ? row.actual : row.prefill).some(shift => matchesLocation(store, q, row, shift)));
 }
 
 function historyOf(store: CaseStore, record: RegistrationRecord) {
@@ -74,8 +80,10 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
   checkpoint?: (evidence: import("./query-evidence.js").Evidence) => void) {
   validateQueryRequest(request);
   const summary = (record: RegistrationRecord) => caseSummary(store, record);
-  checkKnownInstitution(store, { code: request.institutionCode, name: request.institutionName });
-  const { localId, startTime, endTime, forCancellation, forceRefresh, progress, ...fields } = request;
+  checkKnownInstitution(store, { code: request.institutionCode, name: request.institutionName, locationId: request.locationId });
+  const location = request.locationId ? store.findLocations(request.institutionCode).find(l => l.locationId === request.locationId) : undefined;
+  if (request.locationId && !location) return { status: "needs_confirmation", cases: [] };
+  const { localId, locationId, startTime, endTime, forCancellation, forceRefresh, progress, ...fields } = request;
   if (forCancellation) {
     const target = await locateCancellationTarget(store, request, search, details);
     const row = target.candidate;
@@ -93,6 +101,12 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       return { status: "ok", cases: [summary(history)], localHistory: historyOf(store, history) };
   }
   const matches = localMatches(store, request);
+  if (request.institutionName && !locationId) {
+    const ids = new Set(store.findSavedLocations({ name: request.institutionName }).map(l => l.locationId));
+    for (const row of matches) for (const shift of row.actual.length ? row.actual : row.prefill)
+      if (shift.location?.name === request.institutionName) ids.add(shift.location.locationId);
+    if (ids.size > 1) return { status: "needs_confirmation", cases: matches.map(summary) };
+  }
   if (request.localOnly) {
     const rows = progress ? matches.filter(row => row.progress && progress.includes(row.progress)) : matches;
     const row = rows.length === 1 && (localId || request.caseNumber) ? rows[0] : undefined;
@@ -121,6 +135,7 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
 
   const { intent, adoptIntervals, ...queryFields } = fields;
   const query = { ...queryFields };
+  if (location) { query.institutionCode = location.code; delete query.institutionName; }
   if (local?.caseNumber) {
     // An exact case number is the portal's single-case selector.
     query.caseNumber = local.caseNumber;
@@ -178,6 +193,23 @@ export async function executeQuery(store: CaseStore, request: QueryRequest,
       seen.add(row.caseNumber);
       const known = statusTarget ?? store.findByNumber(row.caseNumber);
       const submittedDate = row.rocSubmittedDate ? portalSubmittedDate(row.rocSubmittedDate) : null;
+      if ((locationId || request.institutionName) && (!known ||
+          !(known.actual.length ? known.actual : known.prefill).some(s => matchesLocation(store, request, known, s)))) {
+        // A legacy case may have no location evidence. Preserve the conflict for review
+        // without attributing the case to the requested location or writing it back.
+        if (known && (known.actual.length ? known.actual : known.prefill).some(s => !s.location)) {
+          const intervals = statusTarget ? [] : await details(row.caseNumber);
+          const prior = summary(known);
+          if (intervals.length && !sameIntervals(prior.intervals, intervals)) {
+            conflict = true;
+            results.set(known.localId, { ...prior, portalIntervals: intervals });
+          }
+        }
+        if (!known || (known.actual.length ? known.actual : known.prefill).some(s => !s.location)) {
+          complete = false; missingDetails++;
+        }
+        continue;
+      }
       if (query.category !== "register" && !known?.detailSource && !unbound && intent !== "adopt" && known?.category === query.category && known.submittedDate === submittedDate &&
           (!startTime || (known.actual.length ? known.actual : known.prefill).some(shift => matchesShift(request, shift)))) {
         refreshCaseListProgress(store, query.category, [row]);

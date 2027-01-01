@@ -9,11 +9,12 @@ import { removalServices } from "../src/cli/removal";
 import { CaseStore } from "../src/records/store";
 import { parseLaunchInput } from "../src/workflows/register-launch-input";
 import { portalHome } from "../src/browser/portal";
+import { newLocation } from "../src/records/locations";
 
 const input = { category: "register" as const, caseNumber: "DEMO" };
 const query = () => request("case-query", input);
 const times = [{ startDate: "2027-12-01", endDate: "2027-12-01", startTime: "0900", endTime: "1200" }];
-const groups = [[{ name: "虛構機構", code: "DEMO", times }]];
+const groups = [[{ name: "虛構機構", code: "DEMO", city: "臺北市", district: "中正區", kind: "medical", times }]];
 
 test("a receipt does not release the page, queued work and replay are refused", async () => {
   const release = Promise.withResolvers<void>();
@@ -222,7 +223,8 @@ test("change owns the session from draft removal through reapplication even afte
   const create = () => new CaseStore(file);
   const store = create();
   const original = { institutionCode: "DEMO", startAt: "2027-12-01T08:00", endAt: "2027-12-01T10:00" };
-  const localId = store.syncDraft(input, [original]);
+  const location = newLocation({ code: "DEMO", name: "虛構機構", city: "臺北市", district: "中正區", kind: "medical" });
+  const localId = store.syncDraft(input, [{ ...original, location: { ...location, source: "user" } }]);
   const f = fixture();
   const browser = f.manager(async () => {});
   let confirmed = false;

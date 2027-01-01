@@ -212,7 +212,7 @@ export async function readSupportIntervals(page: Page, caseNumber: string, mode:
         const cells = await entry.getByRole("cell").allTextContents();
         const [code, from, to] = columns.map(index => cells[index]?.trim() ?? "");
         const startAt = detailTime(from), endAt = detailTime(to);
-        if (!/^[A-Za-z0-9]+$/.test(code) || !startAt || !endAt || startAt >= endAt) {
+        if (!/^[A-Za-z0-9-]+$/.test(code) || !startAt || !endAt || startAt >= endAt) {
           invalidDetails = true;
           intervals.length = 0;
           break;

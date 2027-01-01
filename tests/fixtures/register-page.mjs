@@ -1,6 +1,6 @@
 export const registerPage = `
     <div id="main_form"><input type="text" readonly id="SUP_ID" value="  DEMO-001  "></div>
-    <button>單筆申請</button><select id="srv_city"><option value="01">臺北市</option></select>
+    <button>單筆申請</button><select id="srv_city"><option value="01">臺北市</option><option value="91">連江縣</option></select>
     <select id="srv_city_zip3code"><option value="100">中正區</option></select>
     <div><select id="filter"><option value="1">醫事</option><option value="2">非醫事</option></select>
     <span id="clinic-label"></span><div class="select2-container" aria-labelledby="clinic-label"><b>搜尋機構</b></div></div><div class="select2-dropdown" hidden><input type="search"><div role="treeitem"></div></div>
@@ -24,7 +24,8 @@ export const registerPage = `
     let active, dates=[], history=[];
     add.onclick=()=>{
       const row=locations.insertRow(), link=document.createElement('a');
-      row.insertCell().textContent=names[search.value]; link.href='#'; link.textContent='時間輸入';
+      row.insertCell().textContent=names[search.value]; row.insertCell().textContent=search.value;
+      link.href='#'; link.textContent='時間輸入';
       row.insertCell().append(link);
       link.onclick=()=>{active=row; times.innerHTML=''; document.querySelector('section').hidden=false;};
     };
@@ -49,7 +50,7 @@ export const registerPage = `
     }
     time.onclick=()=>{const range=dates[0]+' 17:30 '+dates[1]+' 21:30';
       times.insertRow().insertCell().textContent=range; history.push(active.cells[0].textContent+' '+range);};
-    save.onclick=()=>{active.replaceChildren(); active.insertCell().innerHTML='<div aria-labelledby="clinic-label"><b>已儲存</b></div><input type="search"><div role="treeitem">乙機構(B)</div>'; document.querySelector('section').hidden=true;};
+    save.onclick=()=>{active.insertCell().innerHTML='<div aria-labelledby="clinic-label"><b>已儲存</b></div><input type="search"><div role="treeitem">乙機構(B)</div>'; document.querySelector('section').hidden=true;};
     preview.onclick=()=>{
       document.querySelector('#main_form').remove();
       const prompt=document.createElement('div');

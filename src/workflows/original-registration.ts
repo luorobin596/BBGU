@@ -6,6 +6,7 @@ export type OriginalSelection = {
   caseNumber?: string;
   dates?: { from: string; to: string };
   institutionCode?: string;
+  locationId?: string;
 };
 
 export type OriginalRegistration = {
@@ -32,15 +33,16 @@ export function uniqueShifts(shifts: readonly Interval[]) {
 }
 
 export async function findOriginalRegistration(selection: OriginalSelection, find: FindOriginal) {
-  const { localId, caseNumber, dates, institutionCode } = selection;
+  const { localId, caseNumber, dates, institutionCode, locationId } = selection;
   if ((!localId?.trim() && !caseNumber?.trim() && !dates) ||
       (dates && (!day(dates.from) || !day(dates.to) || dates.from > dates.to))) {
     return { status: "needs_input" } as const;
   }
   const records = (await find(selection)).filter(record =>
     (!localId || localId === record.localId) && (!caseNumber || caseNumber === record.caseNumber) &&
-    ((!dates && !institutionCode) || record.intervals.some(shift =>
+    ((!dates && !institutionCode && !locationId) || record.intervals.some(shift =>
       (!institutionCode || shift.institutionCode === institutionCode) &&
+      (!locationId || shift.location?.locationId === locationId) &&
       (!dates || (shift.startAt.slice(0, 10) <= dates.to && shift.endAt.slice(0, 10) >= dates.from)))),
   );
   const [original] = records;

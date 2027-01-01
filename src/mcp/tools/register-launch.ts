@@ -12,7 +12,8 @@ import { CaseStore } from "../../records/store.js";
 import type { RegisterLaunchGrant } from "../../records/register-launches.js";
 import { launchInput, launchReceiptInput, parseLaunchInput } from "../../workflows/register-launch-input.js";
 import { toolResult } from "../tool-result.js";
-import { checkKnownInstitutions } from "../../workflows/institution-resolution.js";
+import { checkKnownInstitutions, LocationResolutionError } from "../../workflows/institution-resolution.js";
+import { registrationDetails } from "../../workflows/register.js";
 
 const followUp = "請在對話中詢問本人：「送出申請後請回來告訴我。你有成功送出申請了嗎？」本人明確回答後用 bbgu_register_report 逐組保存進度。";
 
@@ -62,11 +63,13 @@ type LaunchOptions = {
 };
 export type RegisterLaunchOptions = LaunchOptions;
 
-function approvalSummary(groups: ReturnType<typeof parseLaunchInput>["groups"]) {
+function approvalSummary(groups: ReturnType<typeof registrationDetails>) {
   return groups.flatMap((group, index) => group.flatMap(visit => [
     [`第 ${index + 1} 組`, visit.name, visit.code ?? "代碼待正式站核對", visit.city, visit.district,
       visit.kind === "medical" ? "醫事機構" : visit.kind === "other" ? "非醫事機構" : undefined]
       .filter(Boolean).join(" / "),
+    ...(visit.address ? ["地址 " + visit.address] : []),
+    ...(visit.distinctLocation ? ["本人確認為另一地點"] : []),
     ...visit.times.map(t => `${t.startDate} ${t.startTime} 至 ${t.endDate} ${t.endTime}`),
   ])).join("\n");
 }
@@ -94,16 +97,25 @@ export async function callRegisterLaunch(server: Server, options: LaunchOptions 
     const receipt = launches.receipt(localId, request?.snapshot);
     if (!request || receipt.status === "accepted" || receipt.status === "request_mismatch") return launchResult(receipt);
     if (receipt.status !== "not_found") return toolResult({ status: "request_closed", localId });
-    try { checkKnownInstitutions(store, request.groups.flat()); }
+    let details: ReturnType<typeof registrationDetails>;
+    try {
+      checkKnownInstitutions(store, request.groups.flat());
+      details = registrationDetails(request.groups.map(group => group.map(visit => ({ ...visit,
+        times: visit.times.map(time => ({ ...time })) }))), store);
+    }
     catch (error) {
+      if (error instanceof LocationResolutionError) return toolResult({ status: "needs_institution_confirmation",
+        reason: error.message, candidates: error.candidates }, true);
       if (error instanceof Error && error.message === "institution_conflict") return toolResult({ status: "institution_conflict" }, true);
+      if (error instanceof Error && ["incomplete_institution", "ambiguous_location"].includes(error.message))
+        return toolResult({ status: "needs_institution_confirmation" }, true);
       throw error;
     }
 
     const grant = launches.begin(localId, request.snapshot, Date.now() + 5 * 60_000);
     if (!grant) return toolResult({ status: "request_closed", localId });
     try {
-      const summary = approvalSummary(request.groups);
+      const summary = approvalSummary(details);
       for (const action of ["啟動正式站網頁自動化", "保存本次登錄申請至本機"]) {
         if (signal.aborted) return toolResult({ status: "cancelled", localId });
         const decision = await server.elicitInput({

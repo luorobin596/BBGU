@@ -35,7 +35,7 @@ description: >-
 
 ### 4.3 Look Up and Configure Shifts
 
-1. 需要帶入或保存設定時，依第 6 節的設定指引重新查詢機構，再按機構代碼查班別。
+1. 需要帶入或保存設定時，先依第 6 節確認唯一地點，再以該地點的 locationId 查班別正式名稱或別名。共用代碼有多個地點時先請本人選擇。
 2. 同班多日列出日期並補齊起訖。當次時段與設定不符時並列請本人選擇，只有明示更新才修改常用設定。
 3. 保存後讀回核對。若只要求設定，到此結束，不啟動登錄。
 
@@ -45,7 +45,7 @@ description: >-
 
 ### 4.5 Prepare the Application and Launch the Browser
 
-正式站用 `bbgu_register_launch` 傳 `groups` 陣列，每組包含一或多個機構物件（`name`、已核對的 `code`、已知的 `city`、`district`、`kind`、`times`）。逐筆展開已核對班別為 `startDate`、`endDate`（`YYYY-MM-DD`）及 `startTime`、`endTime`（`HHmm`），跨午夜以實際結束日為準。缺公開代碼時可保留核對過的全名、地區及類別供本機查碼。工具會分別請本人核准啟動網頁自動化及保存本次申請。本版使用「持續」及空白附件。
+正式站用 `bbgu_register_launch` 傳 `groups` 陣列，每組包含一或多個地點物件（`name`、已核對的 `code`、`city`、`district`、`kind`、`times`）。同名地點可附地址與可靠選項資訊。逐筆展開已核對班別為 `startDate`、`endDate`（`YYYY-MM-DD`）及 `startTime`、`endTime`（`HHmm`），跨午夜以實際結束日為準。缺公開代碼時可保留核對過的全名、地區及類別供本機查碼。工具會分別請本人核准啟動網頁自動化及保存本次申請。本版使用「持續」及空白附件。
 
 ### 4.6 Hand Off to the User and Record the Outcome
 
